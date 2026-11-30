@@ -27,6 +27,7 @@ public class ViewLogicTest {
         s.division = 240;
         AtomicInteger changes = new AtomicInteger();
         AtomicInteger marked = new AtomicInteger(-1);
+        AtomicInteger markedRow = new AtomicInteger(-1);
         AtomicInteger sizeAtUndo = new AtomicInteger(-1);
         RollView.Listener listener = new RollView.Listener() {
             @Override public void pushUndo() { sizeAtUndo.set(s.notes.size()); }
@@ -34,7 +35,7 @@ public class ViewLogicTest {
             @Override public void hover(String st) {}
             @Override public void pointerHover(int note, long tick) {}
             @Override public void markerChanged(long tick) {}
-            @Override public void noteMarkClicked(int note) { marked.set(note); }
+            @Override public void noteMarkClicked(int note, int row) { marked.set(note); markedRow.set(row); }
         };
         RollView v = new RollView(s, listener);
         v.setInsertDefaults(0, 0, 100, 120);
@@ -132,6 +133,7 @@ public class ViewLogicTest {
         press(h, px(v, 60), 30);
         release(h, px(v, 60), 30);
         check("marks mode histogram click reports note", marked.get() == 60);
+        check("marks click defaults to row A", markedRow.get() == 0);
         h.setMarksMode(false);
 
         f.dispose();

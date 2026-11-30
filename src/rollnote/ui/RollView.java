@@ -64,7 +64,7 @@ public class RollView extends JPanel implements Scrollable {
         void hover(String s);
         void pointerHover(int note, long tick);  // note = -1 when over no note
         void markerChanged(long tick);
-        void noteMarkClicked(int note);          // in note-marks editing mode
+        void noteMarkClicked(int note, int row); // row 0 = A, 1 = B
     }
 
     private Song song;

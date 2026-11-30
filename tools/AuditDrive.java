@@ -7,8 +7,8 @@ public class AuditDrive {
         Robot r = new Robot();
         r.setAutoDelay(25);
         Thread.sleep(2000);
-        // channel square in the top row (cell 5 -> x = 4 + 5*38 + 16 = 210)
-        r.mouseMove(210, 55);
+        // channel square in the bottom matrix row (cell 5)
+        r.mouseMove(259, 137);
         r.mousePress(InputEvent.BUTTON1_DOWN_MASK);
         r.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
         Thread.sleep(300);

@@ -35,7 +35,7 @@ bottom-left.
 | Where | What it is |
 |-------|-----------|
 | **File / Edit / Tools / Help** | The menus at the top |
-| **All  0 1 2 3 4 5 6 7 8 9 A B C D E F** | The channel squares. **Click one** to check which voices are switched on, off, or selected (see below) |
+| **Seq / Chan rows + Sel.** | Sequence (top) and channel (bottom) squares, both visible. The **Sel.** buttons — or a click in a row — choose the active row, shown pale green; **click a square** to switch that sequence or channel on, off, or selected (see below) |
 | **Left column** | The working buttons: T res, P Percussions, Seq, Channel, Velocity, Dur, Duration %, Transpose, Speed, Play, Stop, Pen |
 | **Top of the roll** | The black histogram (how many notes of each pitch), the coloured tabs and the little keyboard — they stay put while the music scrolls |
 | **The roll** | Your music. Notes are black bars; selected notes are red; switched-off notes are gray |
@@ -56,17 +56,41 @@ They show which notes the instrument actually has; a histogram bar *without*
 a tab is a forbidden note — click that bar to select those notes (they go red).
 
 To change the tabs: **Tools → Note marks (edit tabs)**. A yellow strip appears
-at the top; while it is showing, **click the histogram** to change a tab's
-colour: none → black → red → green → blue → none. Press **Esc** (or untick the
-menu item) when you are done — RollNote then asks whether to save. The tabs are
+at the top; while it is showing, **click the histogram** (or, with the second
+row shown, **click the row you want at a note**) to change a tab's colour:
+none → black → red → green → blue → none. The strip includes a colour legend,
+and the tab under the mouse pointer is outlined in orange so you can see which
+one a click will change. The tabs sit in a pale strip with a small gap between
+neighbours, so a run of the same colour stays countable, and the tab you just
+changed flashes with a yellow halo. Press **Esc** (or untick the menu item)
+when you are done — RollNote then asks whether to save. Row A of the tabs is
 kept in `rollnot.txt` in your home directory (the same file the original
-program uses) and are loaded automatically when RollNote starts.
+program uses) and is loaded automatically when RollNote starts.
 
 The release includes a demo file, **`rollnot.txt.example`**, next to the
 program: copy it to `rollnot.txt` in your home directory, then adjust the
 tabs. Each of its 128 lines is one note — `note  colour  line` — where colour
 is 0–4 (none, black, red, green, blue) and line is 0–2 (kept from the
 original, not edited yet).
+
+### A second row of tabs (A and B)
+
+**Tools → Second note-mark row (B)** adds an optional second row of coloured
+tabs, off by default and remembered between sessions. It is useful for two
+independent sets of marks, for example a melody in row A and a counter-melody
+in row B.
+
+- **A** is the top row and holds the original marks in `rollnot.txt`, the row
+  the original Rollook program reads.
+- **B** is the bottom row and is stored in `rollnot-b.txt` next to
+  `rollnot.txt`.
+
+While editing with two rows showing, click the row you want to change at the
+note's column — an empty cell starts a new tab; the tab flashes, and the
+status bar names the row. A click above the rows (in the histogram area) does
+not change a tab in this mode. When you finish, the save prompt lists both
+files if row B has marks. Copy both files if you move your marks to another
+computer; the original program ignores row B.
 
 ---
 
@@ -84,9 +108,18 @@ already picked.
 
 To *remove* a note, click it again while holding **Ctrl**.
 
-### Turning voices off and on (the channel squares)
+### Turning voices off and on (the sequence and channel squares)
 
-Above the roll you see *All 0 1 2 … F*. These are the channels of the music.
+Above the roll are two rows of squares:
+
+- **Seq** (top): the **sequences** (tracks) of the file.
+- **Chan** (bottom): the MIDI **channels**, 0–F.
+
+Both rows are always visible. The row selected in the **Sel.** box is
+highlighted pale green; the Sequence/Channel buttons choose it. You can also
+click a square directly in either row — that row becomes active and the square
+is changed in one go. Unused Seq slots (beyond the file's track count) are
+blank and do nothing.
 
 - **In black squares** the voice is on.
 - A **red square** means that voice is picked and will change next.

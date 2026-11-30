@@ -25,7 +25,7 @@ OPENING MUSIC
 THE SCREEN, TOP TO BOTTOM
 
   File / Edit / Tools / Help        the menus
-  All  0 1 2 3 4 5 6 7 8 9 A..F     the channel squares (see below)
+  Seq / Chan rows + Sel.            sequence + channel squares (below)
   Left column                       T res, P Percussions, Seq, Channel,
                                     Velocity, Dur, Duration %, Transpose,
                                     Speed, Play, Stop, Pen, zoom buttons
@@ -54,14 +54,36 @@ notes (they go red in the display).
 
 To change the tabs: menu Tools -> Note marks (edit tabs). A yellow
 strip appears; while it is showing, click the histogram to change a
-tab colour:
+tab colour (with two rows shown, click the row you want at a note):
 
   none -> black -> red -> green -> blue -> none
+
+The strip includes a colour legend, and the tab under the mouse
+pointer is outlined in orange so you can see which one a click
+will change. The tabs sit in a pale strip with a small gap
+between neighbours, so a run of the same colour stays countable,
+and the tab you just changed flashes with a yellow halo.
 
 Press Esc (or untick the menu item) when done. If you changed anything,
 RollNote asks whether to save. The tabs are kept in rollnot.txt in
 your home directory - the same file and format the original program
 uses - and are loaded automatically when RollNote starts.
+
+SECOND ROW OF TABS (A AND B)
+
+For two independent sets of tabs (for example melody and counter-
+melody), tick Tools -> Second note-mark row (B). The option is off by
+default and remembered.
+
+  Row A (top)    the original row, kept in rollnot.txt
+  Row B (bottom) the second row, kept in rollnot-b.txt next to it
+
+While editing with two rows showing, click the row you want to change
+at the note's column - an empty cell starts a new tab; the status bar
+names the row. A click above the rows does not change a tab in this
+mode. When you finish, the save prompt lists both files if row B has
+marks. Copy both files to move your marks; the original Rollook
+program ignores row B.
 
 New to note marks? A demo file (rollnot.txt.example) ships next to the
 program: copy it to rollnot.txt in your home directory, then adjust the
@@ -78,8 +100,11 @@ CHOOSING NOTES
 
   Holding Ctrl while clicking adds to (or removes from) the selection.
 
-  The channel squares on top switch whole voices:
-  click cycles on -> selected -> off -> on.
+  The two rows of squares on top switch whole voices. The top row is
+  sequences, the bottom row is channels. Sel. chooses the active row
+  (shown pale green); clicking a square in either row also makes that
+  row active. Click cycles on -> selected -> off -> on. Blank sequence
+  slots beyond the track count do nothing.
 
 
 EDITING NOTES

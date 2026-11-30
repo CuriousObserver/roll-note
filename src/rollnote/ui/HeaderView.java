@@ -5,6 +5,7 @@ import rollnote.core.NoteMarks;
 import rollnote.core.Song;
 
 import javax.swing.JPanel;
+import javax.swing.Timer;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -37,6 +38,12 @@ public class HeaderView extends JPanel {
     private int mx = -1, my = -1;           // hover chip (note-marks editing)
     private String hoverText = "";
     private int lastHoverNote = -2;
+    private int hoverCol = -1;              // hovered tab column (marks mode)
+    private int hoverRow = -1;              // 0 = row A, 1 = row B
+    private int flashCol = -1;              // tab just changed (brief halo)
+    private int flashRow = -1;
+    private Timer flashTimer;
+    private boolean secondRow;              // show optional row B
 
     public HeaderView(RollView view, Song song, NoteMarks marks, RollView.Listener listener) {
         this.view = view;
@@ -55,7 +62,20 @@ public class HeaderView extends JPanel {
 
     public void setSong(Song s) { song = s; statsDirty = true; repaint(); }
     public void setMarks(NoteMarks m) { marks = m; repaint(); }
-    public void setMarksMode(boolean b) { marksMode = b; clearHover(); repaint(); }
+    public void setSecondRow(boolean b) {
+        secondRow = b;
+        flashCol = flashRow = -1;
+        hoverCol = hoverRow = -1;
+        if (flashTimer != null) flashTimer.stop();
+        repaint();
+    }
+    public void setMarksMode(boolean b) {
+        marksMode = b;
+        flashCol = flashRow = -1;
+        if (flashTimer != null) flashTimer.stop();
+        clearHover();
+        repaint();
+    }
     public void highlightNote(int note) { highlighted = note; repaint(); }
     public void clearHighlightNote() { highlighted = -1; repaint(); }
     public void refreshStats() { statsDirty = true; repaint(); }
@@ -69,6 +89,22 @@ public class HeaderView extends JPanel {
     private int noteAtX(int x) { return Math.max(0, Math.min(127, (x - RollView.MARGIN) / view.cell)); }
     private int rollW() { return RollView.MARGIN + 128 * view.cell; }
     private int topH() { return RollView.HIST_H + view.keyH; }
+    private int tabH() { return Math.max(10, Math.min(16, view.cell * 3 / 2)); }
+    private int rowGap() { return 2; }
+    private int rowTop(int row) {
+        int tabH = tabH();
+        int bottomTop = RollView.HIST_H - tabH - 2;
+        int topTop = bottomTop - (secondRow ? tabH + rowGap() : 0);
+        return topTop + row * (tabH + rowGap());
+    }
+    private int rowAtY(int y) {
+        for (int r = 0; r < (secondRow ? 2 : 1); r++) {
+            int top = rowTop(r);
+            if (y >= top && y < top + tabH()) return r;
+        }
+        return -1;
+    }
+    private byte[] colorsFor(int row) { return row == 0 ? marks.color : marks.colorB; }
 
     private void ensureStats() {
         if (!statsDirty) return;
@@ -109,9 +145,17 @@ public class HeaderView extends JPanel {
         for (int n = 0; n < 128; n++) {          // lane lines start below the band
             gr.drawLine(xFor(n), bandH, xFor(n), baseline);
         }
-        // bars end at the top of the note-mark tab band
-        int tabH = Math.max(4, Math.min(8, view.cell / 2));
-        int barBase = baseline - tabH;
+        // bars end above the note-mark rows, with a small gap.
+        // each row is taller than a lane so marks read at a glance
+        int tabH = tabH();
+        int rowGap = rowGap();
+        int gap = 2;
+        int bottomTop = baseline - tabH - gap;       // row B when shown
+        int rows = secondRow ? 2 : 1;
+        int topTop = bottomTop - (rows - 1) * (tabH + rowGap);
+        int trayTop = topTop - 1;
+        int trayH = rows * tabH + (rows - 1) * rowGap + 2;
+        int barBase = trayTop - 1;                   // gap between bars and rows
         int barH = barBase - bandH - 2;
         for (int n = 0; n < 128; n++) {
             int x = xFor(n) + 1;
@@ -131,13 +175,60 @@ public class HeaderView extends JPanel {
                 gr.fillRect(x, barBase - h, view.cell - 1, h);
             }
         }
-        // note-mark tabs: colour band between the bars and the keyboard
-        for (int n = 0; n < 128; n++) {
-            Color mc = markColor(marks.color[n]);
-            if (mc != null) {
+        // pale tray behind the rows: the band reads as its own control row
+        int laneW = 128 * view.cell;
+        // rightmost lane line above the band only (no border beside the tray)
+        gr.setColor(new Color(0xD0D0D0));
+        gr.drawLine(rollW(), bandH, rollW(), trayTop);
+        gr.setColor(new Color(0xE7E7DD));
+        gr.fillRect(RollView.MARGIN, trayTop, laneW + 1, trayH);  // even with keyboard
+        gr.setColor(new Color(0xB8B8AC));
+        gr.drawLine(RollView.MARGIN, trayTop, rollW(), trayTop);
+        gr.drawLine(RollView.MARGIN, trayTop + trayH - 1, rollW(), trayTop + trayH - 1);
+
+        // note-mark tabs: brighter colours with a 1 px gap between neighbours
+        // so runs of the same colour stay countable; row 0 = A, row 1 = B
+        for (int r = 0; r < rows; r++) {
+            int rowTop = topTop + r * (tabH + rowGap);
+            byte[] colors = r == 0 ? marks.color : marks.colorB;
+            for (int n = 0; n < 128; n++) {
+                Color mc = markColor(colors[n]);
+                if (mc == null) continue;
+                int px = xFor(n), pw = view.cell - 1;
                 gr.setColor(mc);
-                gr.fillRect(xFor(n), barBase, view.cell, tabH);
+                gr.fillRect(px, rowTop, pw, tabH);
+                gr.setColor(mc.equals(Color.BLACK) ? new Color(0x9A9A9A) : mc.darker());
+                gr.drawRect(px, rowTop, pw - 1, tabH - 1);
             }
+        }
+        // row labels A/B in the left margin while the second row is shown
+        if (secondRow) {
+            Font rowFont = new Font("SansSerif", Font.BOLD,
+                    Math.max(10, Math.min(12, tabH)));
+            FontMetrics rfm = gr.getFontMetrics(rowFont);
+            gr.setFont(rowFont);
+            gr.setColor(new Color(0x505050));
+            for (int r = 0; r < 2; r++) {
+                int rowTop = topTop + r * (tabH + rowGap);
+                int ty = rowTop + (tabH - rfm.getHeight()) / 2 + rfm.getAscent();
+                gr.drawString(r == 0 ? "A" : "B", 4, ty);
+            }
+        }
+        // outline the hovered tab while editing
+        if (marksMode && hoverCol >= 0 && hoverRow >= 0) {
+            int rowTop = topTop + hoverRow * (tabH + rowGap);
+            gr.setColor(new Color(0xFF8C00));
+            gr.setStroke(new java.awt.BasicStroke(1.6f));
+            gr.drawRect(xFor(hoverCol) - 1, rowTop - 1, view.cell, tabH + 1);
+            gr.setStroke(new java.awt.BasicStroke(1f));
+        }
+        // brief halo around the tab just changed
+        if (marksMode && flashCol >= 0 && flashRow >= 0) {
+            int rowTop = topTop + flashRow * (tabH + rowGap);
+            gr.setColor(new Color(0xFFD000));
+            gr.setStroke(new java.awt.BasicStroke(2.4f));
+            gr.drawRect(xFor(flashCol) - 2, rowTop - 2, view.cell + 2, tabH + 4);
+            gr.setStroke(new java.awt.BasicStroke(1f));
         }
         // keyboard strip (white/black piano style)
         int inset = Math.max(1, view.keyH / 12);
@@ -158,6 +249,8 @@ public class HeaderView extends JPanel {
         for (int n = 0; n < 128; n += 12) {
             gr.drawLine(xFor(n), baseline + 1, xFor(n), baseline + view.keyH - 1);
         }
+        // close the keyboard at the right edge, like the left octave outline
+        gr.drawLine(rollW(), baseline + 1, rollW(), baseline + view.keyH - 1);
         // percussion picker highlight column
         if (highlighted >= 0) {
             gr.setColor(new Color(255, 0, 0, 60));
@@ -186,13 +279,13 @@ public class HeaderView extends JPanel {
         }
     }
 
-    /** tab colours of the original program, sampled from its display */
+    /** brighter tab colours so the marks stand out on the pale paper */
     private static Color markColor(int c) {
         switch (c) {
             case NoteMarks.BLACK: return new Color(0x000000);
-            case NoteMarks.RED:   return new Color(0xE00000);
-            case NoteMarks.GREEN: return new Color(0x40A000);
-            case NoteMarks.BLUE:  return new Color(0x6060E0);
+            case NoteMarks.RED:   return new Color(0xFF2A2A);
+            case NoteMarks.GREEN: return new Color(0x2AD42A);
+            case NoteMarks.BLUE:  return new Color(0x4A4AFF);
             default: return null;
         }
     }
@@ -202,7 +295,21 @@ public class HeaderView extends JPanel {
         int x = e.getX(), y = e.getY();
         if (x < RollView.MARGIN || x >= rollW()) return;
         if (marksMode) {
-            listener.noteMarkClicked(noteAtX(x));
+            int row = secondRow ? rowAtY(y) : 0;
+            if (row < 0) return;
+            int col = noteAtX(x);
+            listener.noteMarkClicked(col, row);
+            flashCol = col;
+            flashRow = row;
+            if (flashTimer != null) flashTimer.stop();
+            flashTimer = new Timer(400, ev -> {
+                flashCol = -1;
+                flashRow = -1;
+                repaint();
+            });
+            flashTimer.setRepeats(false);
+            flashTimer.start();
+            repaint();
             return;
         }
         int note = noteAtX(x);
@@ -221,18 +328,28 @@ public class HeaderView extends JPanel {
         mx = e.getX();
         my = e.getY();
         String h = "";
+        int col = -1, row = -1;
         if (marksMode && mx >= RollView.MARGIN && mx < rollW()) {
-            int col = noteAtX(mx);
-            int next = (marks.color[col] + 1) % 5;
-            h = String.format("%s  note %d (0x%02X): %s tab \u2013 click to change",
-                    NoteName2.name(col), col, col, NoteMarks.COLOR_NAMES[next]);
-            if (lastHoverNote != col) {
-                lastHoverNote = col;
-                listener.pointerHover(col, 0);
+            row = secondRow ? rowAtY(my) : 0;
+            if (row >= 0) {
+                col = noteAtX(mx);
+                int next = (colorsFor(row)[col] + 1) % 5;
+                h = (secondRow ? "row " + (row == 0 ? "A" : "B") + " \u00b7 " : "")
+                        + String.format("%s  note %d (0x%02X): %s tab \u2013 click to change",
+                        NoteName2.name(col), col, col, NoteMarks.COLOR_NAMES[next]);
+                if (lastHoverNote != col) {
+                    lastHoverNote = col;
+                    listener.pointerHover(col, 0);
+                }
             }
-        } else if (lastHoverNote != -2) {
+        }
+        if (col < 0 && lastHoverNote != -2) {
             lastHoverNote = -2;
             listener.pointerHover(-1, 0);
+        }
+        if (hoverCol != col || hoverRow != row) {
+            hoverCol = col;
+            hoverRow = row;
         }
         if (!h.equals(hoverText)) {
             hoverText = h;
@@ -250,6 +367,7 @@ public class HeaderView extends JPanel {
             lastHoverNote = -2;
             listener.pointerHover(-1, 0);
         }
+        hoverCol = hoverRow = -1;
         mx = my = -1;
         repaint();
     }

@@ -31,6 +31,28 @@ public class MarksTest {
         }
         check("cycle wraps through all colours", ok);
 
+        // optional row B sidecar: note colour, 128 lines, comments tolerated
+        NoteMarks sec = new NoteMarks();
+        sec.colorB[7] = NoteMarks.GREEN;
+        sec.colorB[100] = NoteMarks.BLUE;
+        Path tmpB = Files.createTempFile("rollnot-b", ".txt");
+        sec.saveB(tmpB);
+        NoteMarks rb = new NoteMarks();
+        check("row B loads", rb.loadB(tmpB));
+        check("row B colour preserved",
+                rb.colorB[7] == NoteMarks.GREEN && rb.colorB[100] == NoteMarks.BLUE);
+        check("row B unset stays none", rb.colorB[30] == NoteMarks.NONE);
+        check("row B reports marks", rb.hasSecondMarks());
+        check("empty row B has no marks", !new NoteMarks().hasSecondMarks());
+
+        // a comment and a stray third column must not upset the sidecar
+        Path weird = Files.createTempFile("rollnot-b-weird", ".txt");
+        Files.writeString(weird, "# row B\n60 2\n61 3 9\n");
+        NoteMarks rw = new NoteMarks();
+        check("row B tolerates comments", rw.loadB(weird)
+                && rw.colorB[60] == NoteMarks.RED && rw.colorB[61] == NoteMarks.GREEN);
+        Files.deleteIfExists(weird);
+
         if (a.length > 0) {                 // optional: check a real file
             NoteMarks real = new NoteMarks();
             check("external file loads", real.load(Path.of(a[0])));
@@ -39,6 +61,7 @@ public class MarksTest {
             System.out.println("external file: " + colours + " coloured notes");
         }
         Files.deleteIfExists(tmp);
+        Files.deleteIfExists(tmpB);
 
         System.out.println(fails == 0 ? "MARKS CHECKS PASSED" : fails + " MARKS CHECKS FAILED");
         System.exit(fails == 0 ? 0 : 1);

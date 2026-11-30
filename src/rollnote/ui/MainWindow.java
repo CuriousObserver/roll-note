@@ -34,6 +34,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
@@ -43,6 +44,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.prefs.Preferences;
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
 import javax.swing.InputMap;
@@ -102,12 +104,18 @@ public class MainWindow extends JFrame implements RollView.Listener {
 
     private final List<Dialogs.EventsDialog> eventDialogs = new ArrayList<>();
     private Path marksPath;
+    private Path marksBPath;
     private boolean marksDirty;
     private boolean marksGuard;
+    private boolean showSecondRow;
     private JCheckBoxMenuItem marksItem;
+    private JCheckBoxMenuItem secondRowItem;
     private JPanel marksBanner;
+    private JLabel marksBannerLabel;
     private byte[] marksColorBackup = new byte[128];
     private byte[] marksLineBackup = new byte[128];
+    private byte[] marksColorBBackup = new byte[128];
+    private static final Preferences PREFS = Preferences.userNodeForPackage(MainWindow.class);
 
     private static final int[] RES_DENOMS = {1, 2, 4, 8, 16, 32, 64};
 
@@ -119,6 +127,13 @@ public class MainWindow extends JFrame implements RollView.Listener {
         });
         debug("LAF=" + UIManager.getLookAndFeel().getName()
                 + " panelBg=" + Integer.toHexString(UIManager.getColor("Panel.background").getRGB() & 0xFFFFFF));
+
+        try {
+            showSecondRow = PREFS.getBoolean("secondMarkRow", false);
+        } catch (Exception ignored) {
+            showSecondRow = false;
+        }
+        header.setSecondRow(showSecondRow);
 
         JPanel root = new JPanel(new BorderLayout(4, 4));
         root.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
@@ -150,34 +165,50 @@ public class MainWindow extends JFrame implements RollView.Listener {
 
     // ------------------------------------------------------------ left rail
 
+    private static String marksBannerHtml(boolean twoRows) {
+        String edit = twoRows
+                ? "click row A or row B at a note to change its tab colour."
+                : "click the histogram to change a tab colour.";
+        return "<html><b>Note marks editing:</b> " + edit
+                + "&nbsp;&nbsp;Tabs: "
+                + "<font color='#000000'>&#9608;&#9608;</font> black&nbsp; "
+                + "<font color='#FF2A2A'>&#9608;&#9608;</font> red&nbsp; "
+                + "<font color='#2AD42A'>&#9608;&#9608;</font> green&nbsp; "
+                + "<font color='#4A4AFF'>&#9608;&#9608;</font> blue."
+                + "&nbsp;&nbsp;Press Esc or untick the menu item to finish.</html>";
+    }
+
     /** yellow reminder strip shown while the note-marks editing mode is on */
     private JPanel buildMarksBanner() {
         marksBanner = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 3));
         marksBanner.setBackground(new Color(0xFFF3B0));
-        JLabel l = new JLabel("Note marks editing: click the histogram to change a tab colour"
-                + " (none \u2192 black \u2192 red \u2192 green \u2192 blue)."
-                + "  Press Esc or untick the menu item to finish.");
-        l.setFont(l.getFont().deriveFont(Font.BOLD, 12f));
-        marksBanner.add(l);
+        // one HTML label: a second component wraps in this fixed-height banner
+        marksBannerLabel = new JLabel();
+        marksBannerLabel.setText(marksBannerHtml(showSecondRow));
+        marksBannerLabel.setFont(marksBannerLabel.getFont().deriveFont(Font.PLAIN, 12f));
+        marksBanner.add(marksBannerLabel);
         marksBanner.setVisible(false);
         marksBanner.setBorder(BorderFactory.createLineBorder(new Color(0xE0C060)));
         return marksBanner;
     }
 
-    /** channel/sequence squares across the top, like the original's "All 0..F" row */
+    /** sequence and channel rows side by side, with the original's Sel. selector */
     private JPanel buildTopRow() {
-        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        p.add(new JLabel("All"));
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
         ButtonGroup selGroup = new ButtonGroup();
         radioChannel.setSelected(true);
         selGroup.add(radioChannel);
         selGroup.add(radioSequence);
         radioChannel.addActionListener(e -> updateMatrixCount());
         radioSequence.addActionListener(e -> updateMatrixCount());
-        p.add(radioSequence);
-        p.add(radioChannel);
-        matrix.setPreferredSize(new Dimension(matrixCells() * 38 + 8, 24));
+        matrix.setPreferredSize(new Dimension(656, 52));
         p.add(matrix);
+        JPanel sel = new JPanel();
+        sel.setLayout(new BoxLayout(sel, BoxLayout.Y_AXIS));
+        sel.setBorder(BorderFactory.createTitledBorder("Sel."));
+        sel.add(radioSequence);
+        sel.add(radioChannel);
+        p.add(sel);
         return p;
     }
 
@@ -351,6 +382,10 @@ public class MainWindow extends JFrame implements RollView.Listener {
         marksItem = new JCheckBoxMenuItem("Note marks (edit tabs)");
         marksItem.addItemListener(e -> marksToggled());
         tools.add(marksItem);
+        secondRowItem = new JCheckBoxMenuItem("Second note-mark row (B)");
+        secondRowItem.setSelected(showSecondRow);
+        secondRowItem.addItemListener(e -> secondRowToggled());
+        tools.add(secondRowItem);
         bar.add(tools);
 
         JMenu help = new JMenu("Help");
@@ -414,50 +449,86 @@ public class MainWindow extends JFrame implements RollView.Listener {
 
     // ------------------------------------------------------------ matrix
 
-    /** The rows of squares to set the status of sequences or channels. */
+    /** Sequence row above, channel row below; the radios choose the active row. */
     private final class MatrixPanel extends JPanel {
         private static final long serialVersionUID = 1L;
-        private boolean channelMode = true;
-        private int cells = 16;
+        private static final int CELL_W = 38, CELL_H = 24, ROW_H = 24;
+        private static final int HEADER_W = 40, ROWS_Y = 2, N = 16;
         private final Color[] colors = {Color.GRAY, Color.BLACK, Color.RED};
 
         MatrixPanel() {
-            setToolTipText("Click: enabled -> selected -> disabled -> enabled");
+            setToolTipText("Click a square: enabled -> selected -> disabled -> enabled"
+                    + "   (top row: sequences, bottom row: channels)");
+            setBackground(Color.WHITE);
             addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mouseClicked(java.awt.event.MouseEvent e) {
-                    int cell = (e.getX() - 4) / 38;
-                    if (cell < 0 || cell >= cells) return;
-                    cycle(cell);
+                    int row = (e.getY() - ROWS_Y) / ROW_H;
+                    if (row < 0 || row > 1) return;
+                    boolean channel = row == 1;
+                    int cell = (e.getX() - HEADER_W) / CELL_W;
+                    if (cell < 0 || cell >= N) return;
+                    if (!channel && cell >= Math.min(N, Math.max(1, song.trackCount())))
+                        return;                     // no such sequence
+                    if (channel) radioChannel.setSelected(true);
+                    else radioSequence.setSelected(true);
+                    cycle(channel, cell);
                 }
             });
-        }
-
-        void setChannelMode(boolean ch) {
-            channelMode = ch;
-            repaint();
         }
 
         @Override protected void paintComponent(Graphics g) {
             super.paintComponent(g);
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, getWidth(), getHeight());
-            for (int i = 0; i < cells; i++) {
-                int x = 4 + i * 38;
-                Color c = cellColor(i);
-                g.setColor(c);
-                g.fillRect(x, 3, 32, 18);
-                g.setColor(Color.BLACK);
-                g.drawRect(x, 3, 32, 18);
-                g.setColor(Color.WHITE);
-                String label = channelMode ? Integer.toHexString(i).toUpperCase() : Integer.toString(i);
-                g.drawString(label, x + 12, 16);
+
+            // pale green strip behind the active row
+            int activeRow = radioChannel.isSelected() ? 1 : 0;
+            int stripX = HEADER_W - 2, stripW = N * CELL_W + 2;
+            int activeY = ROWS_Y + activeRow * ROW_H;
+            g.setColor(new Color(0xE6F5E6));
+            g.fillRect(stripX, activeY, stripW, ROW_H);
+            g.setColor(new Color(0x9BCF9B));
+            g.drawRect(stripX, activeY, stripW - 1, ROW_H - 1);
+
+            Font headerFont = getFont().deriveFont(Font.BOLD, 11f);
+            FontMetrics hfm = g.getFontMetrics(headerFont);
+            Font cellFont = getFont().deriveFont(Font.PLAIN, 12f);
+            FontMetrics cfm = g.getFontMetrics(cellFont);
+            int tracks = Math.min(N, Math.max(1, song.trackCount()));
+            for (int r = 0; r < 2; r++) {
+                boolean channel = r == 1;
+                int rowTop = ROWS_Y + r * ROW_H;
+                g.setFont(headerFont);
+                g.setColor(new Color(0x303030));
+                g.drawString(channel ? "Chan" : "Seq", 4,
+                        rowTop + (ROW_H + hfm.getAscent() - hfm.getDescent()) / 2);
+                g.setFont(cellFont);
+                for (int i = 0; i < N; i++) {
+                    int x = HEADER_W + i * CELL_W, y = rowTop + 3;
+                    if (!channel && i >= tracks) {   // no such sequence
+                        g.setColor(Color.WHITE);
+                        g.fillRect(x, y, 32, 18);
+                        g.setColor(new Color(0xD8D8D8));
+                        g.drawRect(x, y, 32, 18);
+                        continue;
+                    }
+                    g.setColor(cellColor(channel, i));
+                    g.fillRect(x, y, 32, 18);
+                    g.setColor(Color.BLACK);
+                    g.drawRect(x, y, 32, 18);
+                    String label = channel
+                            ? Integer.toHexString(i).toUpperCase()
+                            : Integer.toString(i);
+                    g.setColor(Color.WHITE);
+                    g.drawString(label, x + (32 - cfm.stringWidth(label)) / 2, y + 14);
+                }
             }
         }
 
-        private Color cellColor(int i) {
+        private Color cellColor(boolean channel, int i) {
             boolean anySel = false, anyEn = false;
             for (Note n : song.notes) {
-                if (member(n, i)) {
+                if (member(n, channel, i)) {
                     if (n.selected) anySel = true;
                     if (n.enabled) anyEn = true;
                 }
@@ -467,43 +538,34 @@ public class MainWindow extends JFrame implements RollView.Listener {
             return colors[1];
         }
 
-        private boolean member(Note n, int i) {
-            return channelMode ? n.channel == i : n.track == i;
+        private boolean member(Note n, boolean channel, int i) {
+            return channel ? n.channel == i : n.track == i;
         }
 
-        private void cycle(int i) {
+        private void cycle(boolean channel, int i) {
             boolean anySel = false, anyEn = false;
             for (Note n : song.notes)
-                if (member(n, i)) { if (n.selected) anySel = true; if (n.enabled) anyEn = true; }
+                if (member(n, channel, i)) { if (n.selected) anySel = true; if (n.enabled) anyEn = true; }
             // selection-only transitions (enabled -> selected) are not undoable,
             // like note clicks; disabling/enabling changes the note state
             if (anySel || !anyEn) snapshotUndo();
             if (anySel) {                       // selected -> disabled
                 for (Note n : song.notes)
-                    if (member(n, i)) { n.selected = false; n.enabled = false; }
+                    if (member(n, channel, i)) { n.selected = false; n.enabled = false; }
             } else if (!anyEn) {                // disabled -> enabled
                 for (Note n : song.notes)
-                    if (member(n, i)) n.enabled = true;
+                    if (member(n, channel, i)) n.enabled = true;
             } else {                            // enabled -> selected
                 for (Note n : song.notes)
-                    if (member(n, i) && n.enabled) n.selected = true;
+                    if (member(n, channel, i) && n.enabled) n.selected = true;
             }
             changed();
         }
     }
 
-    private int matrixCells() {
-        return radioChannel.isSelected() ? 16 : Math.min(16, Math.max(1, song.trackCount()));
-    }
-
     private void updateMatrixCount() {
-        boolean ch = radioChannel.isSelected();
-        int n = matrixCells();
-        matrix.setChannelMode(ch);
-        matrix.cells = n;
-        matrix.setPreferredSize(new Dimension(n * 38 + 8, 24));
+        // both rows are always visible; the radios choose which one is active
         matrix.repaint();
-        revalidate();
     }
 
     private int spinChanInt() { return ((Number) spinChan.getValue()).intValue(); }
@@ -765,21 +827,64 @@ public class MainWindow extends JFrame implements RollView.Listener {
 
     // ------------------------------------------------------------ note marks
 
-    /** load rollnot.txt from the working or home directory, if present */
+    /** load rollnot.txt and its optional A/B sidecar, if present */
     private void loadMarksAtStartup() {
         Path p = NoteMarks.find();
-        if (p == null) return;
-        if (marks.load(p)) {
-            marksPath = p;
+        boolean aLoaded = false, bLoaded = false;
+        if (p != null) {
+            if (marks.load(p)) {
+                marksPath = p;
+                aLoaded = true;
+            } else {
+                statusMessage("could not read note marks from " + p);
+            }
+        }
+        Path pb = NoteMarks.findB(p);
+        if (pb != null) {
+            if (marks.loadB(pb)) {
+                marksBPath = pb;
+                bLoaded = true;
+            } else {
+                statusMessage("could not read the second note-mark row from " + pb);
+            }
+        }
+        if (aLoaded || bLoaded) {
             header.repaint();
-            statusMessage("note marks loaded from " + p);
-        } else {
-            statusMessage("could not read note marks from " + p);
+            if (aLoaded && bLoaded) {
+                statusMessage("note marks loaded from " + p + " and " + pb);
+            } else if (aLoaded) {
+                statusMessage("note marks loaded from " + p);
+            } else {
+                statusMessage("second note-mark row loaded from " + pb);
+            }
         }
     }
 
     private Path marksTargetPath() {
         return marksPath != null ? marksPath : NoteMarks.defaultPath();
+    }
+
+    private Path marksBTargetPath() {
+        if (marksBPath != null) return marksBPath;
+        return marksTargetPath().toAbsolutePath().resolveSibling(NoteMarks.B_FILE);
+    }
+
+    /** show/hide the optional second row; remembered between sessions */
+    private void secondRowToggled() {
+        showSecondRow = secondRowItem.isSelected();
+        try {
+            PREFS.putBoolean("secondMarkRow", showSecondRow);
+        } catch (Exception ignored) {
+            // still works for this session
+        }
+        header.setSecondRow(showSecondRow);
+        if (marksBannerLabel != null) {
+            marksBannerLabel.setText(marksBannerHtml(showSecondRow));
+            marksBanner.revalidate();
+        }
+        statusMessage(showSecondRow
+                ? "second note-mark row (B) shown"
+                : "second note-mark row hidden");
     }
 
     /** toggle the note-marks editing mode; prompt to save when finishing */
@@ -789,11 +894,14 @@ public class MainWindow extends JFrame implements RollView.Listener {
             marksDirty = false;
             System.arraycopy(marks.color, 0, marksColorBackup, 0, 128);
             System.arraycopy(marks.line, 0, marksLineBackup, 0, 128);
+            System.arraycopy(marks.colorB, 0, marksColorBBackup, 0, 128);
             view.setMarksMode(true);
             header.setMarksMode(true);
             marksBanner.setVisible(true);
             revalidate();
-            statusMessage("note marks: click the histogram to change a tab colour");
+            statusMessage(showSecondRow
+                    ? "note marks: click row A or row B at a note"
+                    : "note marks: click the histogram to change a tab colour");
         } else {
             finishMarksEditing();
         }
@@ -802,8 +910,11 @@ public class MainWindow extends JFrame implements RollView.Listener {
     /** leave the editing mode. Returns false when the user cancelled (still editing). */
     private boolean finishMarksEditing() {
         if (marksDirty) {
+            boolean secondUsed = marks.hasSecondMarks() || marksBPath != null;
+            String target = marksTargetPath().toString();
+            if (secondUsed) target += "\nand\n" + marksBTargetPath();
             int r = JOptionPane.showOptionDialog(this,
-                    "Save the note marks to\n" + marksTargetPath() + " ?",
+                    "Save the note marks to\n" + target + " ?",
                     "Note marks", JOptionPane.YES_NO_CANCEL_OPTION,
                     JOptionPane.QUESTION_MESSAGE, null,
                     new String[]{"Save", "Discard", "Cancel"}, "Save");
@@ -818,8 +929,15 @@ public class MainWindow extends JFrame implements RollView.Listener {
                     Path p = marksTargetPath();
                     marks.save(p);
                     marksPath = p;
+                    Path pb = null;
+                    if (secondUsed) {
+                        pb = marksBTargetPath();
+                        marks.saveB(pb);
+                        marksBPath = pb;
+                    }
                     marksDirty = false;
-                    statusMessage("note marks saved to " + p);
+                    statusMessage("note marks saved to " + p
+                            + (pb != null ? " and " + pb : ""));
                 } catch (Exception ex) {
                     error("Could not save note marks: " + ex.getMessage());
                     marksGuard = true;
@@ -831,6 +949,8 @@ public class MainWindow extends JFrame implements RollView.Listener {
                 // Discard: forget the session's changes (revert to the saved state)
                 System.arraycopy(marksColorBackup, 0, marks.color, 0, 128);
                 System.arraycopy(marksLineBackup, 0, marks.line, 0, 128);
+                System.arraycopy(marksColorBBackup, 0, marks.colorB, 0, 128);
+                marksDirty = false;
                 view.repaint();
             }
         }
@@ -842,12 +962,19 @@ public class MainWindow extends JFrame implements RollView.Listener {
         return true;
     }
 
-    @Override public void noteMarkClicked(int note) {
-        marks.cycleColor(note);
+    @Override public void noteMarkClicked(int note, int row) {
+        if (row < 0 || row > 1) return;
+        if (row == 1) {
+            marks.cycleColorB(note);
+        } else {
+            marks.cycleColor(note);
+        }
         marksDirty = true;
         header.repaint();
-        statusMessage("note " + note + " (" + NoteName2.name(note) + "): "
-                + NoteMarks.COLOR_NAMES[marks.color[note]] + " tab");
+        byte[] colors = row == 0 ? marks.color : marks.colorB;
+        statusMessage("row " + (row == 0 ? "A" : "B") + " \u00b7 note " + note
+                + " (" + NoteName2.name(note) + "): "
+                + NoteMarks.COLOR_NAMES[colors[note]] + " tab");
     }
 
     // ------------------------------------------------------------ misc

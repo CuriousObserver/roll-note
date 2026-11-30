@@ -26,11 +26,14 @@ reachable via its author's historical releases.
   no wasted space on wide monitors
 - The paper fills the whole window even for short or empty songs (scrollbar
   only appears once the song is longer than the view)
-- Black-bar note histogram + keyboard at the top, channel matrix row
-  ("All 0..F") above it
+- Black-bar note histogram + keyboard at the top, with two matrix rows above
+  it — sequences (Seq) on top, channels (Chan) below, and the original-style
+  **Sel.** selector; both rows stay visible
 - Coloured note-mark tabs above the keyboard (Tools → Note marks), stored in
   the original's `rollnot.txt` format and loaded automatically; releases ship
   a `rollnot.txt.example` demo file
+- Optional second note-mark row (A/B, off by default) for melody and
+  counter-melody; row A stays in `rollnot.txt`, row B in `rollnot-b.txt`
 - Mouse editing: click/rectangle/histogram selection, Ctrl XOR, Shift drag,
   upper-half move, lower-half duration, pen insertion
 - Bulk ops: Seq, Channel, Velocity, Duration scale, Transpose

@@ -12,9 +12,10 @@ probing of the original (it runs under Wine) served as the specification. No
 original Pascal source or binary is used; see [LICENSE](../LICENSE).
 
 The app intentionally ships a **single main window** while keeping the
-original's layout (channel row on top, controls in the left column, roll +
-histogram + keyboard on the right) — the original's multiple windows (event
-lists, chord analysis, note clipboard, meta dialogs) are folded into dialogs.
+original's layout (sequence/channel matrix on top, controls in the left column,
+roll + histogram + keyboard on the right) — the original's multiple windows
+(event lists, chord analysis, note clipboard, meta dialogs) are folded into
+dialogs.
 
 ## Design
 
@@ -64,11 +65,27 @@ Key behaviors worth keeping an eye on when extending:
 
 - **States**: enabled (black) / selected (red) / disabled (gray) per note.
   The top channel matrix cycles on→selected→off.
+- **Sequence/channel matrix**: both rows are always visible (Seq above, Chan
+  below, 16 slots each; unused sequence slots are blank). The Sel. radios
+  choose the active row, highlighted pale green; clicking any square edits
+  that row and moves the selector. Cells show enabled/selected/disabled
+  aggregates for that track or channel; the three-state cycle and undo rules
+  match the original.
 - **Note marks**: coloured tabs above the keyboard, edited in a mode toggled
   by Tools → Note marks (histogram clicks cycle none/black/red/green/blue
-  while the yellow banner is up). Loaded at startup from `rollnot.txt` in the
-  working or home directory and written back in the original CRLF format;
-  the user is prompted before saving when leaving the mode.
+  while the yellow banner is up). Tabs render in a pale tray, one pixel apart,
+  with a short yellow halo around the tab just changed. Loaded at startup from
+  `rollnot.txt` in the working or home directory and written back in the
+  original CRLF format; the user is prompted before saving when leaving the
+  mode.
+- **Second mark row B**: optional, off by default, toggled by Tools → Second
+  note-mark row (B) and remembered in the `secondMarkRow` preferences key.
+  Row A is the original row in `rollnot.txt`; row B is stored separately as
+  128 lines of `note colour` in `rollnot-b.txt` so the original program still
+  reads row A. With two rows shown, a marks click must land on a tab row and
+  selects A/B by its y position; with one row the old click-anywhere behaviour
+  is kept. The header draws one or two rows in the same tray and shrinks the
+  histogram bars accordingly.
 - **Disabled notes are filtered out of Save + Play** (documented behavior).
 - **Undo** is a snapshot stack (80 entries); selections are not undoable.
 - Clipboard keeps the original ±2900-note warning semantics.
