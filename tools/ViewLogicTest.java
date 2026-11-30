@@ -26,6 +26,7 @@ public class ViewLogicTest {
         Song s = new Song();
         s.division = 240;
         AtomicInteger changes = new AtomicInteger();
+        AtomicInteger sels = new AtomicInteger();
         AtomicInteger marked = new AtomicInteger(-1);
         AtomicInteger markedRow = new AtomicInteger(-1);
         AtomicInteger sizeAtUndo = new AtomicInteger(-1);
@@ -36,6 +37,7 @@ public class ViewLogicTest {
         RollView.Listener listener = new RollView.Listener() {
             @Override public void pushUndo() { sizeAtUndo.set(s.notes.size()); }
             @Override public void changed() { changes.incrementAndGet(); }
+            @Override public void selectionChanged() { sels.incrementAndGet(); }
             @Override public void hover(String st) {}
             @Override public void pointerHover(int note, long tick) {}
             @Override public void markerChanged(long tick) {}
@@ -165,6 +167,29 @@ public class ViewLogicTest {
         check("marks mode histogram click reports note", marked.get() == 60);
         check("marks click defaults to row A", markedRow.get() == 0);
         h.setMarksMode(false);
+
+        // 8) pen insertion must also refuse a disabled note underneath
+        Note disabled = new Note(72, 100, 3000, 120, 0, 0);
+        disabled.enabled = false;
+        s.notes.add(disabled);
+        int beforePen = s.notes.size();
+        v.setPenMode(true);
+        press(v, px(v, 72), py(v, 3000));
+        drag(v, px(v, 72), py(v, 3120));
+        release(v, px(v, 72), py(v, 3120));
+        v.setPenMode(false);
+        check("pen refuses disabled overlap", s.notes.size() == beforePen);
+
+        // 9) selection-only actions refresh but never mark the model changed
+        changes.set(0);
+        sels.set(0);
+        press(v, px(v, 67), py(v, 2520) + 2);
+        release(v, px(v, 67), py(v, 2520) + 2);
+        check("note click is selection-only", changes.get() == 0 && sels.get() > 0);
+        press(v, px(v, 67), py(v, 2520) + 2);
+        drag(v, px(v, 68), py(v, 2640));
+        release(v, px(v, 68), py(v, 2640));
+        check("note drag is a model change", changes.get() > 0);
 
         f.dispose();
     }

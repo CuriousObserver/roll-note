@@ -154,7 +154,8 @@ These are the everyday jobs:
 4. Click **Pen** again to switch it off. (While the Pen is on, normal selecting
    is disabled — a click always makes a note.)
 
-You cannot drop a new note on top of an existing one.
+You cannot drop a new note on top of an existing one — including a gray,
+switched-off note.
 
 ### Remove notes (Delete)
 Pick the notes you want to remove, then press **Delete** (keyboard) or
@@ -233,6 +234,8 @@ the list selects the same notes on the roll.
   option does.
 - Notes switched off (gray) are **not** saved. You will be warned if this
   happens.
+- If you open another file while your changes are not saved, RollNote asks
+  first. Selecting notes alone does not count as a change.
 
 ---
 
@@ -246,7 +249,8 @@ the list selects the same notes on the roll.
 - The note readout under the cursor speaks out loud: point at a note
   and read the little black bar — e.g. `C4  note 60 (0x3C)` — and the big blue
   text bottom-right.
-- **Ctrl+Z** undoes almost anything. If you are not sure, press it first!
+- **Ctrl+Z** undoes almost anything, and **Ctrl+Y** redoes it. If you are not
+  sure, press Ctrl+Z first!
 
 ---
 

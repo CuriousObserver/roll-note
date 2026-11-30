@@ -66,6 +66,9 @@ public class RollView extends JPanel implements Scrollable {
         void markerChanged(long tick);
         void noteMarkClicked(int note, int row); // row 0 = A, 1 = B
         void loopChanged(long start, long end);  // -1,-1 when cleared
+
+        /** selection-only changes: refresh the UI but do not mark the file dirty */
+        default void selectionChanged() {}
     }
 
     private Song song;
@@ -575,7 +578,7 @@ public class RollView extends JPanel implements Scrollable {
             // empty paper or a disabled (gray) note: start a rectangle selection
             if (!e.isControlDown()) {
                 song.clearSelection();
-                listener.changed();
+                listener.selectionChanged();
             }
             mode = RECT;
             rect = new Rectangle2D.Double(x, y, 0, 0);
@@ -587,7 +590,7 @@ public class RollView extends JPanel implements Scrollable {
             hit.selected = true;
         } else if (e.isControlDown()) {
             hit.selected = false;
-            listener.changed();
+            listener.selectionChanged();
             mode = NONE;
             return;
         }
@@ -596,7 +599,7 @@ public class RollView extends JPanel implements Scrollable {
         pressTick = quantize(tickAtY(y));
         pressNote = noteAtX(x);
         snapshotSelection();
-        listener.changed();
+        listener.selectionChanged();
     }
 
     private void snapshotSelection() {
@@ -608,8 +611,10 @@ public class RollView extends JPanel implements Scrollable {
     /** would a pen insert at (note, tick) collide with an existing note? */
     private boolean canInsert(int note, long tick) {
         long dur = Math.max(quantRes, quantize(noteDur));
+        // disabled notes are still real notes and may be re-enabled later,
+        // so they block insertion too (as in the original)
         for (Note o : song.notes)
-            if (o.enabled && o.note == note && tick < o.end() && tick + dur > o.start)
+            if (o.note == note && tick < o.end() && tick + dur > o.start)
                 return false;
         return true;
     }
@@ -751,7 +756,7 @@ public class RollView extends JPanel implements Scrollable {
                         if (n.start <= t1 && n.end() >= t0)
                             n.selected = ctrl ? !n.selected : true;
                     }
-                    listener.changed();
+                    listener.selectionChanged();
                 }
                 break;
             }
@@ -762,7 +767,7 @@ public class RollView extends JPanel implements Scrollable {
                     long y0t = tickAtY(rect.getMinY());
                     long y1t = tickAtY(rect.getMaxY());
                     selectRect(x0n, x1n, y0t, y1t, e.isControlDown());
-                    listener.changed();
+                    listener.selectionChanged();
                 }
                 rect = null;
                 break;
@@ -777,7 +782,8 @@ public class RollView extends JPanel implements Scrollable {
             case MOVE_ALL:
             case DUR:
                 base = null;
-                listener.changed();
+                // only a real drag changes the model; plain clicks stay selection-only
+                if (undoPushed) listener.changed();
                 break;
             default:
         }

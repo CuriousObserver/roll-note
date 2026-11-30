@@ -23,7 +23,7 @@ Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
 jpackage `
   --type app-image `
   --name RollNote `
-  --app-version 1.0 `
+  --app-version 1.0.14 `
   --vendor "RollNote" `
   --input appinput `
   --main-jar RollNote.jar `

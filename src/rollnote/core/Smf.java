@@ -61,8 +61,8 @@ public final class Smf {
                     r.pos--;
                     if (running == 0) throw new FormatException("running status with none");
                     st = running;
-                } else {
-                    running = st;
+                } else if (st < 0xF0) {               // channel status only
+                    running = st;                     // meta does not replace it
                 }
                 if (st == 0xFF) {                     // meta event
                     int type = r.u8();
@@ -80,6 +80,10 @@ public final class Smf {
                     byte[] data = r.bytes(slen);
                     metas.add(new MetaEvent(t, time, st, data));
                     trackEnd = time;
+                } else if (st >= 0xF0) {
+                    // system common/realtime events are not valid SMF events
+                    throw new FormatException("unsupported status 0x"
+                            + Integer.toHexString(st) + " at " + (r.pos - 1));
                 } else {
                     int hi = st & 0xF0, chan = st & 0x0F;
                     if (hi == 0xC0 || hi == 0xD0) {   // one data byte
@@ -190,6 +194,7 @@ public final class Smf {
             W tw = new W(tb);
             long prev = 0;
             for (Ev e : evs) {
+                if (e.time < 0) throw new IllegalArgumentException("negative event time");
                 long d = e.time - prev;
                 prev = e.time;
                 tw.vlq(d);

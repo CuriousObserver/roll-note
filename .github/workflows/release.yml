@@ -39,7 +39,7 @@ jobs:
           jpackage `
             --type app-image `
             --name RollNote `
-            --app-version 1.0 `
+            --app-version 1.0.14 `
             --vendor "RollNote" `
             --input appinput `
             --main-jar RollNote.jar `
@@ -83,7 +83,7 @@ jobs:
           mkdir -p out/rollnote && cp src/rollnote/help.txt out/rollnote/help.txt
           mkdir -p appinput
           jar cfe appinput/RollNote.jar rollnote.Main -C out rollnote
-          jpackage --type app-image --name RollNote --app-version 1.0 \
+          jpackage --type app-image --name RollNote --app-version 1.0.14 \
             --vendor "RollNote" --input appinput --main-jar RollNote.jar \
             --main-class rollnote.Main --add-modules java.base,java.desktop \
             --dest build/dist

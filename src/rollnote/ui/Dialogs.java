@@ -101,38 +101,14 @@ public final class Dialogs {
         d.setVisible(true);
     }
 
-    public static void showInstrumentPicker(JFrame parent, int program, PickedInstrument cb) {
-        JDialog d = new JDialog(parent, "Select instrument", true);
-        DefaultListModel<String> m = new DefaultListModel<>();
-        for (int i = 0; i < 128; i++)
-            m.addElement(String.format("%3d  %s", i, Gm.PROGRAMS[i]));
-        JList<String> list = new JList<>(m);
-        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        list.setSelectedIndex(Math.max(0, Math.min(127, program)));
-        JButton ok = new JButton("OK");
-        ok.addActionListener(e -> {
-            cb.picked(list.getSelectedIndex());
-            d.dispose();
-        });
-        JButton can = new JButton("Cancel");
-        can.addActionListener(e -> d.dispose());
-        JPanel south = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        south.add(ok);
-        south.add(can);
-        d.add(new JScrollPane(list), BorderLayout.CENTER);
-        d.add(south, BorderLayout.SOUTH);
-        d.setSize(360, 500);
-        d.setLocationRelativeTo(parent);
-        d.setVisible(true);
-    }
-
-    public interface PickedInstrument { void picked(int program); }
-
     // ------------------------------------------------------------- event lists
 
     public interface EditCallback {
         void pushUndo();
         void changed();
+
+        /** selection mirroring only: refresh the roll without marking it dirty */
+        default void selectionChanged() {}
     }
 
     /**
@@ -155,7 +131,7 @@ public final class Dialogs {
         private boolean rebuilding = false;
         private Runnable onClosed = () -> {};
         private Object[] rowObjects = new Object[0];   // parallel to noteModel rows (time-sorted)
-        private int rowSignature = -1;                 // cheap change detection
+        private long rowSignature = -1;                // content change detection
 
         private EventsDialog(JFrame parent, java.util.function.Supplier<Song> song, EditCallback cb) {
             this.parent = parent;
@@ -196,7 +172,7 @@ public final class Dialogs {
                 if (same) return;                    // already mirrored: do nothing
                 s.clearSelection();
                 for (Note n : target) n.selected = true;
-                cb.changed();
+                cb.selectionChanged();
             });
             metaList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
@@ -215,9 +191,8 @@ public final class Dialogs {
                 Song s = song.get();
                 int i = metaList.getSelectedIndex();
                 if (i < 0) return;
-                cb.pushUndo();
                 MetaEvent it = s.metas.get(i);
-                editMeta(parent, s, it);
+                editMeta(parent, s, it, cb);
                 cb.changed();
             };
             metaEdit.addActionListener(e -> editMetaSelected.run());
@@ -246,9 +221,8 @@ public final class Dialogs {
                 Song s = song.get();
                 int i = noteList.getSelectedIndex();
                 if (i < 0) return;
-                cb.pushUndo();
                 Object it = rowObjects[i];
-                boolean removed = editItem(parent, s, it);
+                boolean removed = editItem(parent, s, it, cb);
                 if (removed) removeItem(s, it);
                 cb.changed();
             };
@@ -287,13 +261,18 @@ public final class Dialogs {
 
         public void setOnClosed(Runnable r) { onClosed = r; }
 
-        /** rebuild the rows (only when the content changed) and mirror the roll selection */
-        public void refresh() {
+        /** called after undo/reload, where rowObjects would otherwise point at the old Song */
+        public void refreshAfterSongReplacement() { refresh(true); }
+
+        /** rebuild the rows when the content changed and mirror the roll selection */
+        public void refresh() { refresh(false); }
+
+        private void refresh(boolean force) {
             Song s = song.get();
-            int sig = s.notes.size() * 31 + s.ctrls.size() * 17 + s.metas.size();
+            long sig = contentSignature(s);
             rebuilding = true;
             try {
-                if (sig != rowSignature) {
+                if (force || sig != rowSignature) {
                     rowSignature = sig;
                     java.util.List<Object> its = items(s);
                     rowObjects = its.toArray(new Object[0]);
@@ -329,6 +308,38 @@ public final class Dialogs {
                 rebuilding = false;
             }
         }
+
+        /** hash the row-visible event fields (selection is mirrored separately) */
+        private static long contentSignature(Song s) {
+            long h = 17;
+            h = h * 31 + s.notes.size();
+            for (Note n : s.notes) {
+                h = h * 31 + n.note;
+                h = h * 31 + n.velocity;
+                h = h * 31 + n.start;
+                h = h * 31 + n.dur;
+                h = h * 31 + n.channel;
+                h = h * 31 + n.track;
+                h = h * 31 + (n.enabled ? 1 : 0);
+            }
+            h = h * 31 + s.ctrls.size();
+            for (CtrlEvent c : s.ctrls) {
+                h = h * 31 + c.track;
+                h = h * 31 + c.channel;
+                h = h * 31 + c.time;
+                h = h * 31 + c.status;
+                h = h * 31 + c.d1;
+                h = h * 31 + c.d2;
+            }
+            h = h * 31 + s.metas.size();
+            for (MetaEvent m : s.metas) {
+                h = h * 31 + m.track;
+                h = h * 31 + m.time;
+                h = h * 31 + m.type;
+                h = h * 31 + java.util.Arrays.hashCode(m.data);
+            }
+            return h;
+        }
     }
 
     public static EventsDialog showEventLists(JFrame parent, java.util.function.Supplier<Song> song, EditCallback cb) {
@@ -355,7 +366,7 @@ public final class Dialogs {
     // ------------------------------------------------------------- editors
 
     /** edit a Note or CtrlEvent. returns true if the original should be deleted (replace) */
-    private static boolean editItem(java.awt.Component owner, Song song, Object item) {
+    private static boolean editItem(java.awt.Component owner, Song song, Object item, EditCallback cb) {
         if (item instanceof Note) {
             Note n = (Note) item;
             JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
@@ -391,6 +402,7 @@ public final class Dialogs {
                 add.start = Math.max(0, song.parseBarBeatTick(time.getText()));
                 add.dur = Math.max(0, Long.parseLong(dur.getText().trim()));
                 add.selected = true;
+                cb.pushUndo();                  // confirmed: snapshot before mutating
                 song.notes.add(add);
             } catch (NumberFormatException ex) {
                 JOptionPane.showMessageDialog(owner, "Bad number: " + ex.getMessage());
@@ -432,12 +444,13 @@ public final class Dialogs {
                 JOptionPane.showMessageDialog(owner, "Bad time: " + ex.getMessage());
                 return false;
             }
+            cb.pushUndo();                      // confirmed: snapshot before mutating
             song.ctrls.add(add);
             return r == 1;
         }
     }
 
-    private static void editMeta(java.awt.Component owner, Song song, MetaEvent item) {
+    private static void editMeta(java.awt.Component owner, Song song, MetaEvent item, EditCallback cb) {
         JPanel p = new JPanel(new BorderLayout(6, 6));
         JPanel fields = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
         JSpinner track = new JSpinner(new SpinnerNumberModel(item.track, 0, 255, 1));
@@ -461,6 +474,7 @@ public final class Dialogs {
         try {
             add.time = Math.max(0, song.parseBarBeatTick(time.getText()));
             add.data = data.getText().getBytes(StandardCharsets.ISO_8859_1);
+            cb.pushUndo();                      // confirmed: snapshot before mutating
             song.metas.add(add);
             if (r == 1) song.metas.remove(item);   // replace
         } catch (NumberFormatException ex) {
@@ -471,14 +485,5 @@ public final class Dialogs {
     private static void addRow(JPanel p, String name, java.awt.Component comp) {
         p.add(new JLabel(name));
         p.add(comp);
-    }
-
-    /** small helper: fixed-size text list dialog is unnecessary */
-    public static JList<String> simpleList(String title, java.util.List<String> rows) {
-        DefaultListModel<String> m = new DefaultListModel<>();
-        for (String s : rows) m.addElement(s);
-        JList<String> l = new JList<>(m);
-        l.setVisibleRowCount(Math.min(rows.size(), 10));
-        return l;
     }
 }

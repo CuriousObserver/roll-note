@@ -104,6 +104,8 @@ public class MainWindow extends JFrame implements RollView.Listener {
     private final JButton stopButton = new JButton("Stop");
     private final JCheckBox loopBox = new JCheckBox("Loop");
     private final JButton clearLoopButton = new JButton("Clear");
+    private int lastSaveFmt = -1;          // format/options chosen in Save As
+    private boolean lastSaveZero, lastSaveByChan;
     private final JRadioButton speed1 = new JRadioButton("1x");
     private final JRadioButton speedHalf = new JRadioButton("1/2x");
     private final JRadioButton speedQuarter = new JRadioButton("1/4x");
@@ -420,13 +422,14 @@ public class MainWindow extends JFrame implements RollView.Listener {
 
         JMenu edit = new JMenu("Edit");
         edit.add(mi("Undo", KeyEvent.VK_Z, InputEvent.CTRL_DOWN_MASK, e -> undo()));
+        edit.add(mi("Redo", KeyEvent.VK_Y, InputEvent.CTRL_DOWN_MASK, e -> redo()));
         edit.addSeparator();
         edit.add(mi("Cut", KeyEvent.VK_X, InputEvent.CTRL_DOWN_MASK, e -> cut()));
         edit.add(mi("Copy", KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK, e -> copy()));
         edit.add(mi("Paste", KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK, e -> paste()));
         edit.addSeparator();
         edit.add(mi("Select all enabled", 0, 0, e -> selectAllEnabled()));
-        edit.add(mi("Clear selection", 0, 0, e -> { song.clearSelection(); changed(); }));
+        edit.add(mi("Clear selection", 0, 0, e -> { song.clearSelection(); selectionChanged(); }));
         bar.add(edit);
 
         JMenu tools = new JMenu("Tools");
@@ -515,7 +518,7 @@ public class MainWindow extends JFrame implements RollView.Listener {
     /** Sequence row above, channel row below; the radios choose the active row. */
     private final class MatrixPanel extends JPanel {
         private static final long serialVersionUID = 1L;
-        private static final int CELL_W = 38, CELL_H = 24, ROW_H = 24;
+        private static final int CELL_W = 38, ROW_H = 24;
         private static final int HEADER_W = 40, ROWS_Y = 2, N = 16;
         private final Color[] colors = {Color.GRAY, Color.BLACK, Color.RED};
 
@@ -525,11 +528,14 @@ public class MainWindow extends JFrame implements RollView.Listener {
             setBackground(Color.WHITE);
             addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                    // explicit bounds: integer division truncates toward zero,
+                    // so clicks left of the first square must not map to cell 0
+                    if (e.getX() < HEADER_W || e.getY() < ROWS_Y) return;
                     int row = (e.getY() - ROWS_Y) / ROW_H;
-                    if (row < 0 || row > 1) return;
+                    if (row > 1) return;
                     boolean channel = row == 1;
                     int cell = (e.getX() - HEADER_W) / CELL_W;
-                    if (cell < 0 || cell >= N) return;
+                    if (cell >= N) return;
                     if (!channel && cell >= Math.min(N, Math.max(1, song.trackCount())))
                         return;                     // no such sequence
                     if (channel) radioChannel.setSelected(true);
@@ -606,9 +612,14 @@ public class MainWindow extends JFrame implements RollView.Listener {
         }
 
         private void cycle(boolean channel, int i) {
-            boolean anySel = false, anyEn = false;
+            boolean any = false, anySel = false, anyEn = false;
             for (Note n : song.notes)
-                if (member(n, channel, i)) { if (n.selected) anySel = true; if (n.enabled) anyEn = true; }
+                if (member(n, channel, i)) {
+                    any = true;
+                    if (n.selected) anySel = true;
+                    if (n.enabled) anyEn = true;
+                }
+            if (!any) return;                      // empty cell: no dirty/undo entry
             // selection-only transitions (enabled -> selected) are not undoable,
             // like note clicks; disabling/enabling changes the note state
             if (anySel || !anyEn) snapshotUndo();
@@ -621,6 +632,8 @@ public class MainWindow extends JFrame implements RollView.Listener {
             } else {                            // enabled -> selected
                 for (Note n : song.notes)
                     if (member(n, channel, i) && n.enabled) n.selected = true;
+                selectionChanged();             // selection-only: no undo/dirty
+                return;
             }
             changed();
         }
@@ -713,9 +726,9 @@ public class MainWindow extends JFrame implements RollView.Listener {
     }
 
     private void selectAllEnabled() {
-        snapshotUndo();
+        // selection-only: not undoable, does not mark the file dirty
         for (Note n : song.notes) if (n.enabled) n.selected = true;
-        changed();
+        selectionChanged();
     }
 
     void snapshotUndo() {
@@ -728,11 +741,22 @@ public class MainWindow extends JFrame implements RollView.Listener {
         if (undoStack.isEmpty()) { statusMessage("nothing to undo"); debug("undo: nothing"); return; }
         redoStack.push(song);
         song = undoStack.pop();
-        applySong();
+        applySong(false);                 // keep the marker, zoom and pen state
         dirty = true;
         refreshAll();
         debug("undo done, notes=" + song.notes.size());
         statusMessage("undo");
+    }
+
+    private void redo() {
+        if (redoStack.isEmpty()) { statusMessage("nothing to redo"); return; }
+        undoStack.push(song);
+        song = redoStack.pop();
+        applySong(false);
+        dirty = true;
+        refreshAll();
+        debug("redo done, notes=" + song.notes.size());
+        statusMessage("redo");
     }
 
     // ------------------------------------------------------------ files
@@ -744,6 +768,10 @@ public class MainWindow extends JFrame implements RollView.Listener {
         if (currentFile != null) fc.setSelectedFile(currentFile.toFile());
         if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
         if (marksItem.isSelected() && !finishMarksEditing()) return;   // editing tabs: keep them first
+        if (dirty && JOptionPane.showConfirmDialog(this,
+                "Edited data has not been saved. Open another file anyway?",
+                "RollNote", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION)
+            return;
         Path p = fc.getSelectedFile().toPath();
         if (!Files.isReadable(p)) { error("cannot read " + p); return; }
         try {
@@ -761,7 +789,8 @@ public class MainWindow extends JFrame implements RollView.Listener {
         resetLoop();
         undoStack.clear();
         redoStack.clear();
-        applySong();
+        lastSaveFmt = -1;                  // back to the loaded file's format
+        applySong(true);
         dirty = false;
         refreshAll();
         if (currentFile != null)
@@ -770,17 +799,20 @@ public class MainWindow extends JFrame implements RollView.Listener {
     }
 
     /** switch to the current song object without touching undo/redo history */
-    private void applySong() {
+    private void applySong(boolean resetView) {
         view.setSong(song);
         header.setSong(song);
-        view.setPxPerQuarter(34.0);
-        view.setQuantRes(Math.max(1, song.division / 8));
-        view.setMarker(0);
-        pen.setSelected(false);
-        view.setPenMode(false);
+        if (resetView) {                 // new file: defaults; undo/redo keeps them
+            view.setPxPerQuarter(34.0);
+            view.setQuantRes(Math.max(1, song.division / 8));
+            view.setMarker(0);
+            pen.setSelected(false);
+            view.setPenMode(false);
+        }
         header.clearHighlightNote();
         player.stop();
         updateMatrixCount();
+        refreshEventDialogs(true);      // row objects belong to the replaced Song
     }
 
     /** refresh model-derived UI without marking the file dirty */
@@ -788,6 +820,13 @@ public class MainWindow extends JFrame implements RollView.Listener {
         header.refreshStats();
         matrix.repaint();
         updateStatus();
+    }
+
+    private void refreshEventDialogs(boolean force) {
+        for (Dialogs.EventsDialog d : new ArrayList<>(eventDialogs)) {
+            if (force) d.refreshAfterSongReplacement();
+            else d.refresh();
+        }
     }
 
     private boolean confirmOverwriteDisabled() {
@@ -801,8 +840,11 @@ public class MainWindow extends JFrame implements RollView.Listener {
         if (currentFile == null) { saveAs(); return; }
         if (!confirmOverwriteDisabled()) return;
         try {
-            int fmt = song.formatIn;
-            byte[] b = Smf.write(song, fmt, false, false);
+            // keep the format/options last chosen in Save As, not the loaded one
+            int fmt = lastSaveFmt >= 0 ? lastSaveFmt : song.formatIn;
+            byte[] b = Smf.write(song, fmt,
+                    lastSaveFmt >= 0 && lastSaveZero,
+                    lastSaveFmt >= 0 && lastSaveByChan);
             Files.write(currentFile, b);
             dirty = false;
             statusMessage("saved " + currentFile.getFileName());
@@ -828,6 +870,10 @@ public class MainWindow extends JFrame implements RollView.Listener {
             boolean byChan = opt == Dialogs.F1_BY_CHAN;
             Files.write(p, Smf.write(song, fmt, zero, byChan));
             currentFile = p;
+            song.formatIn = fmt;
+            lastSaveFmt = fmt;
+            lastSaveZero = zero;
+            lastSaveByChan = byChan;
             dirty = false;
             setTitle("RollNote - " + p.getFileName());
             statusMessage("saved " + p.getFileName());
@@ -908,8 +954,16 @@ public class MainWindow extends JFrame implements RollView.Listener {
         view.revalidate();     // let the roll grow when edits extend the song
         matrix.repaint();
         updateStatus();
-        for (Dialogs.EventsDialog d : new ArrayList<>(eventDialogs)) d.refresh();
+        refreshEventDialogs(false);
         debug("changed: notes=" + song.notes.size() + " sel=" + song.countSelectedNotes());
+    }
+
+    @Override public void selectionChanged() {
+        // selection-only: refresh the UI, keep the file clean
+        header.refreshStats();
+        matrix.repaint();
+        updateStatus();
+        refreshEventDialogs(false);
     }
 
     @Override public void hover(String s) { status.setText(s); }
@@ -1129,6 +1183,10 @@ public class MainWindow extends JFrame implements RollView.Listener {
 
     public void loadInitial(Path p) {
         if (marksItem.isSelected() && !finishMarksEditing()) return;   // editing tabs: keep them first
+        if (dirty && JOptionPane.showConfirmDialog(this,
+                "Edited data has not been saved. Open another file anyway?",
+                "RollNote", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION)
+            return;
         try {
             song = Smf.read(Files.readAllBytes(p));
             currentFile = p;

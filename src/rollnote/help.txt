@@ -117,7 +117,7 @@ EDITING NOTES
   Add:     tick the Pen box, then click on the roll where the note
            should start; drag downward for its length, then release.
            Untick Pen to go back to selecting. A new note cannot be
-           placed on top of an existing one.
+           placed on top of an existing one, including a gray note.
   Remove:  select the notes, then press the Delete key
            (or menu Edit -> Cut). Ctrl+Z brings them back.
   Copy:    select, Edit -> Copy; click the right white time strip
@@ -186,6 +186,8 @@ SAVING
   File -> Save As.. choose how the file is written (keep or rearrange
                     tracks and channels). The window explains the options.
   Notes switched off (gray) are NOT saved; you will be warned.
+  Opening another file with unsaved changes asks first. Selecting
+  notes alone does not count as a change.
 
 
 TIPS
@@ -194,7 +196,8 @@ TIPS
   - Point at a note: the black chip next to the cursor names it
     (e.g. C4  note 60 (0x3C)), and the big blue text bottom-right
     says the same.
-  - Ctrl+Z undoes almost anything. If unsure, press it first!
+  - Ctrl+Z undoes almost anything; Ctrl+Y redoes it. If unsure,
+    press Ctrl+Z first!
   - The keyboard, note lanes and labels grow with the window.
 
 

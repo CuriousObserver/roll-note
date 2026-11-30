@@ -31,6 +31,26 @@ public class Smoke {
         for (Note n : s.notes) for (Note n2 : s2.notes) if (n2.start == n.start && n2.note == n.note) { t0 += n2.start; d0 += n2.dur; i++; break; }
         System.out.println("matched=" + i + "/" + s.notes.size() + " all=" + ok);
 
+        // running status is preserved across a meta event (common in SMF files)
+        byte[] running = new byte[] {
+            0x4D, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, (byte) 0xE0,
+            0x4D, 0x54, 0x72, 0x6B, 0, 0, 0, 15,
+            0x00, (byte) 0x90, 60, 100,
+            0x00, (byte) 0xFF, 0x01, 0x00,       // meta text: running status must survive
+            0x10, 60, 0,                          // running-status note-off
+            0x00, (byte) 0xFF, 0x2F, 0x00
+        };
+        try {
+            Song rs = Smf.read(running);
+            boolean okRunning = rs.notes.size() == 1
+                    && rs.notes.get(0).note == 60 && rs.notes.get(0).dur == 16;
+            for (MetaEvent m : rs.metas) if (m.type == 0x40) okRunning = false;
+            System.out.println("running status across meta: "
+                    + (okRunning ? "PASS" : "FAIL"));
+        } catch (Smf.FormatException e) {
+            System.out.println("running status across meta: FAIL (" + e.getMessage() + ")");
+        }
+
         // malformed input must be reported as FormatException, not a crash
         try {
             Smf.read(java.util.Arrays.copyOf(in, in.length - 3));

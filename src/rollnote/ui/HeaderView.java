@@ -321,7 +321,7 @@ public class HeaderView extends JPanel {
             for (Note n : song.notes)
                 if (n.note == note && n.enabled) n.selected = true;
         }
-        listener.changed();
+        listener.selectionChanged();
     }
 
     private void doMove(MouseEvent e) {

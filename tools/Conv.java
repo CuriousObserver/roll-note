@@ -1,4 +1,4 @@
-import rollnote.core.*;;
+import rollnote.core.*;
 import java.nio.file.*;
 import java.util.*;
 

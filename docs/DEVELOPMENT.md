@@ -64,7 +64,14 @@ src/rollnote/
 Key behaviors worth keeping an eye on when extending:
 
 - **States**: enabled (black) / selected (red) / disabled (gray) per note.
-  The top channel matrix cycles on→selected→off.
+  The top channel matrix cycles on→selected→off. Pen insertion checks every
+  note in the model, including disabled ones, so re-enabling cannot reveal an
+  overlap.
+- **SMF running status** survives meta events (sysex clears it); other system
+  status bytes are rejected. The parser regression in `Smoke` covers this.
+- **Event lists** rebuild on a content hash rather than just event counts, and
+  undo/reload forces a rebuild because each row holds a concrete object
+  reference from the current Song.
 - **Sequence/channel matrix**: both rows are always visible (Seq above, Chan
   below, 16 slots each; unused sequence slots are blank). The Sel. radios
   choose the active row, highlighted pale green; clicking any square edits
@@ -95,7 +102,13 @@ Key behaviors worth keeping an eye on when extending:
   independent of the red marker, is not saved in the MIDI file, and clears on
   file load. Clear stops playback and removes the range.
 - **Disabled notes are filtered out of Save + Play** (documented behavior).
-- **Undo** is a snapshot stack (80 entries); selections are not undoable.
+- **Undo/Redo** is a snapshot stack (80 entries); selections are not undoable
+  and selection-only changes do not mark the file dirty (`selectionChanged()`
+  vs `changed()`). Undo/redo keep the marker, zoom and pen state. Event-dialog
+  edits snapshot only once the user confirms, not when Cancel is pressed.
+- Save remembers the format/options last chosen in Save As, so Ctrl+S keeps
+  writing the same arrangement; opening another file warns about unsaved
+  edits.
 - Clipboard keeps the original ±2900-note warning semantics.
 - The 16-bit original's quirks: resolution quantization, min duration = T res,
   pen cannot stack on existing notes, drag duration is absolute.

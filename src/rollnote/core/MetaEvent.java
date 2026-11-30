@@ -45,13 +45,15 @@ public final class MetaEvent {
             case 0x51:
                 if (data.length >= 3) {
                     long us = ((data[0] & 0xFFL) << 16) | ((data[1] & 0xFFL) << 8) | (data[2] & 0xFFL);
+                    if (us <= 0) return "";      // malformed tempo: avoid Infinity
                     return String.format("%.1f bpm", 60_000_000.0 / us);
                 }
                 return "";
             case 0x58:
                 if (data.length >= 4) {
-                    int denom = 1 << (data[1] & 0xFF);
-                    return String.format("%d/%d", data[0] & 0xFF, denom);
+                    int exp = data[1] & 0xFF;
+                    if (exp > 30) return "";     // invalid denominator power
+                    return String.format("%d/%d", data[0] & 0xFF, 1 << exp);
                 }
                 return "";
             case 0x59:
