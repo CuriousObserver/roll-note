@@ -39,6 +39,7 @@ public class HeaderPaintTest {
                 clicked.set(note);
                 clickedRow.set(row);
             }
+            @Override public void loopChanged(long start, long end) {}
         };
         RollView v = new RollView(s, listener);
         v.cell = CELL;

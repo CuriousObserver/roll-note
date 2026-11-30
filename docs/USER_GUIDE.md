@@ -185,6 +185,7 @@ then press the button.
 | **P Percussions** | Shows the drum-name list (channel 9) |
 | **T res** (1/1 … 1/64) | Time resolution: how fine the snapping/quantising is |
 | **Speed** (1×, 1/2, 1/4) + **Play / Stop** | Listening |
+| **Loop + Clear** | Repeat a dragged time range (see below) |
 
 ### Listening from a spot
 1. Click the **right white time strip** to put the red marker where you want
@@ -195,6 +196,22 @@ then press the button.
 
 If you hear nothing: check your computer's volume and speakers. RollNote uses
 the General MIDI sound that Windows provides.
+
+### Looping a section
+
+1. Tick **Loop** under the transport buttons.
+2. Drag in the **white time strip** from the start to the end of the section.
+   A pale teal band and two boundary lines mark the range.
+3. Press **Play**. The section repeats until you press **Stop**. The speed
+   buttons still apply.
+
+**Clear** removes the range. The red marker stays independent and is still the
+paste/one-shot play point.
+
+While **Loop** is on, dragging the time strip sets the loop instead of
+selecting notes by time. Turn Loop off to go back to interval selection.
+
+The loop range is not saved in the MIDI file; opening a new file clears it.
 
 ---
 

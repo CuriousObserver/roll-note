@@ -29,6 +29,10 @@ public class ViewLogicTest {
         AtomicInteger marked = new AtomicInteger(-1);
         AtomicInteger markedRow = new AtomicInteger(-1);
         AtomicInteger sizeAtUndo = new AtomicInteger(-1);
+        java.util.concurrent.atomic.AtomicLong loopS =
+                new java.util.concurrent.atomic.AtomicLong(-1);
+        java.util.concurrent.atomic.AtomicLong loopE =
+                new java.util.concurrent.atomic.AtomicLong(-1);
         RollView.Listener listener = new RollView.Listener() {
             @Override public void pushUndo() { sizeAtUndo.set(s.notes.size()); }
             @Override public void changed() { changes.incrementAndGet(); }
@@ -36,6 +40,7 @@ public class ViewLogicTest {
             @Override public void pointerHover(int note, long tick) {}
             @Override public void markerChanged(long tick) {}
             @Override public void noteMarkClicked(int note, int row) { marked.set(note); markedRow.set(row); }
+            @Override public void loopChanged(long start, long end) { loopS.set(start); loopE.set(end); }
         };
         RollView v = new RollView(s, listener);
         v.setInsertDefaults(0, 0, 100, 120);
@@ -126,7 +131,32 @@ public class ViewLogicTest {
         release(v, rulerX, py(v, 3120), InputEvent.SHIFT_DOWN_MASK);
         check("shift-drag in the ruler moves the selection", n2.start == 2700);
 
-        // 6) pinned header: a histogram click reports the note in marks mode
+        // 6) loop mode: drag in the ruler sets the range; clicks keep it
+        v.setLoopMode(true);
+        long m0 = v.getMarker();
+        long l0 = q(ty(v, py(v, 4800))), l1 = q(ty(v, py(v, 5100)));
+        press(v, rulerX, py(v, 4800));
+        drag(v, rulerX, py(v, 5100));
+        release(v, rulerX, py(v, 5100));
+        check("loop drag sets the range", v.hasLoop()
+                && v.getLoopStart() == l0 && v.getLoopEnd() == l1);
+        check("loop drag reports the range", loopS.get() == l0 && loopE.get() == l1);
+        check("loop drag leaves the marker alone", v.getMarker() == m0);
+        press(v, rulerX, py(v, 5400));
+        drag(v, rulerX, py(v, 5100));
+        release(v, rulerX, py(v, 5100));
+        check("upward loop drag is normalized",
+                v.getLoopStart() == l1 && v.getLoopEnd() == q(ty(v, py(v, 5400))));
+        long keepS = v.getLoopStart(), keepE = v.getLoopEnd();
+        press(v, rulerX, py(v, 5400));
+        release(v, rulerX, py(v, 5400));
+        check("loop click keeps the old range",
+                v.getLoopStart() == keepS && v.getLoopEnd() == keepE);
+        v.clearLoop();
+        check("loop clear", !v.hasLoop() && loopS.get() == -1 && loopE.get() == -1);
+        v.setLoopMode(false);
+
+        // 7) pinned header: a histogram click reports the note in marks mode
         HeaderView h = new HeaderView(v, s, new NoteMarks(), listener);
         h.setSize(885, RollView.HIST_H + v.keyH);
         h.setMarksMode(true);

@@ -36,6 +36,8 @@ reachable via its author's historical releases.
   counter-melody; row A stays in `rollnot.txt`, row B in `rollnot-b.txt`
 - Mouse editing: click/rectangle/histogram selection, Ctrl XOR, Shift drag,
   upper-half move, lower-half duration, pen insertion
+- Loop a dragged time range with the Loop checkbox; speed controls apply and
+  the range stays out of the MIDI file
 - Bulk ops: Seq, Channel, Velocity, Duration scale, Transpose
 - Cut/copy/paste at the red marker, undo
 - Event lists with edit dialogs, GM instrument + percussion pickers;

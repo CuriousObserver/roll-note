@@ -153,6 +153,22 @@ If you hear nothing: check the computer volume and speakers. RollNote
 uses the General MIDI sound that the system provides.
 
 
+LOOPING A SECTION
+
+  1. Tick Loop under the transport buttons.
+  2. Drag in the white time strip from the start to the end of the
+     section. A pale teal band and two boundary lines mark it.
+  3. Press Play; the section repeats until Stop. Speed still applies.
+
+  Clear removes the range. The red marker is independent (paste / one
+  play start).
+
+  While Loop is on, dragging the time strip sets the loop instead of
+  selecting notes by time. Turn Loop off for interval selection.
+
+  The loop is not saved in the MIDI file; opening a new file clears it.
+
+
 EVENT LISTS (FINE WORK)
 
 Menu Tools -> Event lists... shows every event in two lists. Press

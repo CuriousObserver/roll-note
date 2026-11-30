@@ -65,6 +65,7 @@ public class RollView extends JPanel implements Scrollable {
         void pointerHover(int note, long tick);  // note = -1 when over no note
         void markerChanged(long tick);
         void noteMarkClicked(int note, int row); // row 0 = A, 1 = B
+        void loopChanged(long start, long end);  // -1,-1 when cleared
     }
 
     private Song song;
@@ -77,10 +78,13 @@ public class RollView extends JPanel implements Scrollable {
     private long marker = 0;            // ticks, always valid
     private long playTick = -1;         // >=0 while playing
     private boolean penMode = false;
+    private boolean loopMode;           // drag time bar to set the loop
+    private long loopStart = -1, loopEnd = -1;
+    private long loopBackupStart = -1, loopBackupEnd = -1;
 
     // interaction state
     private static final int NONE = 0, RECT = 1, MOVE = 2, MOVE_ALL = 3, DUR = 4,
-            INSERT = 5, MARKER = 6;
+            INSERT = 5, MARKER = 6, LOOP = 7;
     private int mode = NONE;
     private int pressX, pressY, lastY, lastX;
     private long pressTick, dragT0;         // ticks at gesture start
@@ -163,6 +167,18 @@ public class RollView extends JPanel implements Scrollable {
         repaint();
     }
     public long getMarker() { return marker; }
+
+    public void setLoopMode(boolean b) { loopMode = b; repaint(); }
+    public boolean isLoopMode() { return loopMode; }
+    public boolean hasLoop() { return loopStart >= 0 && loopEnd > loopStart; }
+    public long getLoopStart() { return loopStart; }
+    public long getLoopEnd() { return loopEnd; }
+
+    public void clearLoop() {
+        loopStart = loopEnd = -1;
+        listener.loopChanged(-1, -1);
+        repaint();
+    }
 
     public void setPlayTick(long t) { playTick = t; repaint(); }
     public void clearPlayTick() { playTick = -1; repaint(); }
@@ -328,6 +344,18 @@ public class RollView extends JPanel implements Scrollable {
     }
 
     private void paintCursorMarks(Graphics2D gr, Rectangle clip) {
+        // loop range (teal, distinct from the red marker and green play line)
+        if (loopMode && hasLoop()) {
+            double ya = yForTicks(loopStart), yb = yForTicks(loopEnd);
+            gr.setColor(new Color(0, 140, 140, 26));
+            gr.fillRect(MARGIN, (int) ya, rollW() - MARGIN, Math.max(2, (int) (yb - ya)));
+            gr.setColor(new Color(0x007A7A));
+            gr.drawLine(MARGIN, (int) ya, rollW(), (int) ya);
+            gr.drawLine(MARGIN, (int) yb, rollW(), (int) yb);
+            int gripW = Math.min(18, Math.max(8, rulerW() - 6));
+            gr.fillRect(rollW() + 2, (int) ya - 2, gripW, 5);
+            gr.fillRect(rollW() + 2, (int) yb - 2, gripW, 5);
+        }
         // selection rectangle
         if (mode == RECT && rect != null) {
             Rectangle2D r = rect;
@@ -499,7 +527,14 @@ public class RollView extends JPanel implements Scrollable {
         undoPushed = false;
         listener.hover("");
         if (marksMode) return;                    // note-marks editing: input goes to the header
-        if (x >= rollW()) {                       // time bar: marker + interval selection
+        if (x >= rollW()) {                       // time bar
+            if (loopMode) {                       // loop mode: drag sets the loop range
+                mode = LOOP;
+                pressTick = quantize(tickAtY(y));
+                loopBackupStart = loopStart;      // backup for a click without drag
+                loopBackupEnd = loopEnd;
+                return;
+            }
             if (e.isShiftDown() && song.countSelectedNotes() > 0) {
                 // shift-drag works anywhere, including the time bar
                 mode = MOVE_ALL;
@@ -608,6 +643,13 @@ public class RollView extends JPanel implements Scrollable {
             case MARKER:
                 setMarker(quantize(tickAtY(y)));
                 break;
+            case LOOP: {
+                long t = quantize(tickAtY(y));
+                loopStart = Math.min(pressTick, t);
+                loopEnd = Math.max(pressTick, t);
+                repaint();
+                break;
+            }
             case RECT: {
                 double x0 = Math.min(pressX, x), x1 = Math.max(pressX, x);
                 double y0 = Math.min(pressY, y), y1 = Math.max(pressY, y);
@@ -684,6 +726,19 @@ public class RollView extends JPanel implements Scrollable {
     private void doRelease(MouseEvent e) {
         int x = e.getX(), y = e.getY();
         switch (mode) {
+            case LOOP: {
+                long t = quantize(tickAtY(y));
+                long a = Math.min(pressTick, t), b = Math.max(pressTick, t);
+                if (b - a >= Math.max(1, quantRes)) {
+                    loopStart = a;
+                    loopEnd = b;
+                    listener.loopChanged(a, b);
+                } else {                          // plain click: keep the old range
+                    loopStart = loopBackupStart;
+                    loopEnd = loopBackupEnd;
+                }
+                break;
+            }
             case MARKER: {
                 // a real drag in the time bar selects the notes in that interval
                 long t0 = Math.min(pressTick, marker);
@@ -754,6 +809,10 @@ public class RollView extends JPanel implements Scrollable {
             song.notes.remove(insertedNote);
             insertedNote = null;
             listener.changed();
+        }
+        if (mode == LOOP) {
+            loopStart = loopBackupStart;
+            loopEnd = loopBackupEnd;
         }
         mode = NONE;
         rect = null;

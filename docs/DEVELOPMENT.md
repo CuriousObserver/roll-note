@@ -86,6 +86,14 @@ Key behaviors worth keeping an eye on when extending:
   selects A/B by its y position; with one row the old click-anywhere behaviour
   is kept. The header draws one or two rows in the same tray and shrinks the
   histogram bars accordingly.
+- **Loop playback**: a session-only loop range is dragged in the white time
+  bar when Loop is on. `RollView` draws the teal band and converts the drag to
+  start/end ticks; `Player.play(song, from, loopEnd, speed)` slices the range,
+  clips notes, moves setup events to 0, adds sustain-off + all-notes-off at
+  the seam and a length marker, then runs the sequencer with
+  `LOOP_CONTINUOUSLY`. The range is
+  independent of the red marker, is not saved in the MIDI file, and clears on
+  file load. Clear stops playback and removes the range.
 - **Disabled notes are filtered out of Save + Play** (documented behavior).
 - **Undo** is a snapshot stack (80 entries); selections are not undoable.
 - Clipboard keeps the original ±2900-note warning semantics.

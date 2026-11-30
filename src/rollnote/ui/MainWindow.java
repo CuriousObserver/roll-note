@@ -25,17 +25,20 @@ import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
+import javax.swing.Scrollable;
 import javax.swing.KeyStroke;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.UIManager;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -63,6 +66,7 @@ public class MainWindow extends JFrame implements RollView.Listener {
     private final Player player = new Player(new Player.Listener() {
         @Override public void playTick(long t) {
             view.setPlayTick(t);
+            debug("playTick " + t);
             if (t > viewTopVisible() - 1) ensureVisible(t);
         }
         @Override public void stopped() { view.clearPlayTick(); updateStatus(); }
@@ -98,6 +102,8 @@ public class MainWindow extends JFrame implements RollView.Listener {
     private final JCheckBox pen = new JCheckBox("Pen");
     private final JButton playButton = new JButton("Play");
     private final JButton stopButton = new JButton("Stop");
+    private final JCheckBox loopBox = new JCheckBox("Loop");
+    private final JButton clearLoopButton = new JButton("Clear");
     private final JRadioButton speed1 = new JRadioButton("1x");
     private final JRadioButton speedHalf = new JRadioButton("1/2x");
     private final JRadioButton speedQuarter = new JRadioButton("1/4x");
@@ -142,7 +148,12 @@ public class MainWindow extends JFrame implements RollView.Listener {
         north.add(buildTopRow());
         north.add(buildMarksBanner());
         root.add(north, BorderLayout.NORTH);
-        root.add(buildWest(), BorderLayout.WEST);
+        JScrollPane westScroll = new JScrollPane(buildWest(),
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        westScroll.setBorder(BorderFactory.createEmptyBorder());
+        westScroll.getVerticalScrollBar().setUnitIncrement(24);
+        root.add(westScroll, BorderLayout.WEST);
         JScrollPane sp = new JScrollPane(view);
         sp.getVerticalScrollBar().setUnitIncrement(40);
         sp.setPreferredSize(new Dimension(view.getPreferredSize().width, 480));
@@ -213,23 +224,47 @@ public class MainWindow extends JFrame implements RollView.Listener {
     }
 
     /** slim control column on the left, like the original's arrangement */
-    private JPanel buildWest() {
-        JPanel col = new JPanel();
-        col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
-        col.setPreferredSize(new Dimension(212, 0));
+    private static final class WestPanel extends JPanel implements Scrollable {
+        private static final long serialVersionUID = 1L;
 
-        // time resolution radios
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle r, int orientation, int direction) {
+            return 24;
+        }
+        @Override public int getScrollableBlockIncrement(Rectangle r, int orientation, int direction) {
+            return 120;
+        }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() {
+            Container p = getParent();
+            return p == null || getPreferredSize().height <= p.getHeight();
+        }
+    }
+
+    private JPanel buildWest() {
+        JPanel col = new WestPanel();
+        col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
+
+        // time resolution radios: explicit rows so they never wrap/overlap
         JPanel resRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        JPanel resRow2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        JPanel resRow3 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
         resRow.add(new JLabel("T res"));
         ButtonGroup resGroup = new ButtonGroup();
+        int resIndex = 0;
         for (int den : RES_DENOMS) {
             JRadioButton rb = new JRadioButton("1/" + den);
             rb.addActionListener(e -> applyRes(den));
             resGroup.add(rb);
             if (den == 8) { rb.setSelected(true); applyRes(8); }
-            resRow.add(rb);
+            if (resIndex < 3) resRow.add(rb);
+            else if (resIndex < 6) resRow2.add(rb);
+            else resRow3.add(rb);
+            resIndex++;
         }
         col.add(resRow);
+        col.add(resRow2);
+        col.add(resRow3);
         col.add(Box.createVerticalStrut(4));
 
         JButton pButton = new JButton("P  Percussions");
@@ -249,6 +284,7 @@ public class MainWindow extends JFrame implements RollView.Listener {
         JPanel penDurRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 1));
         penDurRow.add(makeBig("Dur"));
         penDurRow.add(Box.createHorizontalStrut(2));
+        spinDur.setPreferredSize(new Dimension(90, spinDur.getPreferredSize().height));
         penDurRow.add(spinDur);
         penDurRow.add(new JLabel(" ticks"));
         col.add(penDurRow);
@@ -262,8 +298,10 @@ public class MainWindow extends JFrame implements RollView.Listener {
             double f = ((Number) spinDurPct.getValue()).doubleValue() / 100.0;
             op.dur = Math.max(1, Math.round(op.dur * f));
         }));
-        durRow.add(scaleBtn);
         col.add(durRow);
+        JPanel scaleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 1));
+        scaleRow.add(scaleBtn);
+        col.add(scaleRow);
 
         JPanel trRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 1));
         trRow.add(makeBig("Transpose"));
@@ -273,12 +311,13 @@ public class MainWindow extends JFrame implements RollView.Listener {
         trApp.addActionListener(e -> bulkOp(op -> {
             op.note = Math.max(0, Math.min(127, op.note + spinTransInt()));
         }));
-        trRow.add(trApp);
         col.add(trRow);
+        JPanel applyRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 1));
+        applyRow.add(trApp);
+        col.add(applyRow);
         col.add(Box.createVerticalStrut(6));
 
-        // transport + tools
-        JPanel r3 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 1));
+        // transport + tools, split into rows that each fit the left column
         JButton zero = new JButton("0");
         zero.setToolTipText("Scroll to start");
         zero.addActionListener(e -> scrollToStart());
@@ -295,19 +334,43 @@ public class MainWindow extends JFrame implements RollView.Listener {
         ButtonGroup sp = new ButtonGroup();
         sp.add(speed1); sp.add(speedHalf); sp.add(speedQuarter);
         speed1.setSelected(true);
-        r3.add(new JLabel("Speed"));
-        r3.add(speed1); r3.add(speedHalf); r3.add(speedQuarter);
-        r3.add(Box.createHorizontalStrut(8));
-        r3.add(playButton);
-        r3.add(stopButton);
-        r3.add(Box.createHorizontalStrut(8));
-        r3.add(pen);
-        r3.add(Box.createHorizontalStrut(8));
-        r3.add(zero);
-        r3.add(minus);
-        r3.add(plus);
-        col.add(r3);
+
+        JPanel speedRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 1));
+        speedRow.add(new JLabel("Speed"));
+        speedRow.add(speed1);
+        speedRow.add(speedHalf);
+        speedRow.add(speedQuarter);
+        col.add(speedRow);
+
+        JPanel transportRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 1));
+        transportRow.add(playButton);
+        transportRow.add(stopButton);
+        col.add(transportRow);
+
+        JPanel toolsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 1));
+        toolsRow.add(pen);
+        toolsRow.add(Box.createHorizontalStrut(8));
+        toolsRow.add(zero);
+        col.add(toolsRow);
+
+        JPanel zoomRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 1));
+        zoomRow.add(minus);
+        zoomRow.add(plus);
+        col.add(zoomRow);
+
+        JPanel loopRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 1));
+        loopBox.setToolTipText("Loop playback: with Loop on, drag in the white time bar"
+                + " to set the range");
+        loopBox.addActionListener(e -> loopToggled());
+        clearLoopButton.setToolTipText("Clear the loop range");
+        clearLoopButton.setEnabled(false);
+        clearLoopButton.addActionListener(e -> clearLoopRange());
+        loopRow.add(loopBox);
+        loopRow.add(clearLoopButton);
+        col.add(loopRow);
         col.add(Box.createVerticalGlue());
+        Dimension pref = col.getPreferredSize();
+        col.setPreferredSize(new Dimension(212, pref.height));
         return col;
     }
 
@@ -695,6 +758,7 @@ public class MainWindow extends JFrame implements RollView.Listener {
     }
 
     private void reloadSong(String note) {
+        resetLoop();
         undoStack.clear();
         redoStack.clear();
         applySong();
@@ -788,10 +852,50 @@ public class MainWindow extends JFrame implements RollView.Listener {
     private void play() {
         if (song.notes.isEmpty()) { statusMessage("nothing to play"); return; }
         double f = speedHalf.isSelected() ? 0.5 : speedQuarter.isSelected() ? 0.25 : 1.0;
-        long from = view.getMarker();
-        String err = player.play(song, from, f);
-        if (err != null) error(err);
-        else statusMessage("playing from " + song.barBeatTick(from));
+        boolean looping = loopBox.isSelected() && view.hasLoop();
+        long from = looping ? view.getLoopStart() : view.getMarker();
+        String err = player.play(song, from, looping ? view.getLoopEnd() : -1, f);
+        if (err != null) {
+            error(err);
+        } else if (looping) {
+            statusMessage("looping " + loopRangeText());
+        } else if (loopBox.isSelected()) {
+            statusMessage("loop on but no range set; playing from " + song.barBeatTick(from));
+        } else {
+            statusMessage("playing from " + song.barBeatTick(from));
+        }
+    }
+
+    private void loopToggled() {
+        view.setLoopMode(loopBox.isSelected());
+        if (player.isPlaying()) player.stop();
+        if (loopBox.isSelected()) {
+            statusMessage(view.hasLoop()
+                    ? "loop " + loopRangeText()
+                    : "loop on: drag in the white time bar to set the range");
+        } else {
+            statusMessage("loop off");
+        }
+    }
+
+    private String loopRangeText() {
+        return song.barBeatTick(view.getLoopStart()) + " \u2013 "
+                + song.barBeatTick(view.getLoopEnd());
+    }
+
+    private void clearLoopRange() {
+        if (player.isPlaying()) player.stop();
+        view.clearLoop();
+        clearLoopButton.setEnabled(false);
+    }
+
+    /** new file: loop ranges and mode do not carry over */
+    private void resetLoop() {
+        if (player.isPlaying()) player.stop();
+        loopBox.setSelected(false);
+        view.setLoopMode(false);
+        view.clearLoop();
+        clearLoopButton.setEnabled(false);
     }
 
     // ------------------------------------------------------------ view callbacks
@@ -960,6 +1064,15 @@ public class MainWindow extends JFrame implements RollView.Listener {
         revalidate();
         statusMessage("note marks editing finished");
         return true;
+    }
+
+    @Override public void loopChanged(long start, long end) {
+        boolean valid = start >= 0 && end > start;
+        clearLoopButton.setEnabled(valid);
+        if (player.isPlaying()) player.stop();
+        if (valid) statusMessage("loop " + song.barBeatTick(start) + " \u2013 "
+                + song.barBeatTick(end));
+        else statusMessage("loop cleared");
     }
 
     @Override public void noteMarkClicked(int note, int row) {
