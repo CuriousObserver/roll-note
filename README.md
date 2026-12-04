@@ -28,7 +28,7 @@ reachable via its author's historical releases.
   only appears once the song is longer than the view)
 - Black-bar note histogram + keyboard at the top, with two matrix rows above
   it — sequences (Seq) on top, channels (Chan) below, and the original-style
-  **Sel.** selector; both rows stay visible
+  **Active row** (Sequence/Channel) selector; both rows stay visible
 - Coloured note-mark tabs above the keyboard (Tools → Note marks), stored in
   the original's `rollnot.txt` format and loaded automatically; releases ship
   a `rollnot.txt.example` demo file

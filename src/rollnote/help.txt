@@ -25,7 +25,7 @@ OPENING MUSIC
 THE SCREEN, TOP TO BOTTOM
 
   File / Edit / Tools / Help        the menus
-  Seq / Chan rows + Sel.            sequence + channel squares (below)
+  Seq / Chan rows + Active row      sequence + channel squares (below)
   Left column                       T res, P Percussions, Seq, Channel,
                                     Velocity, Dur, Duration %, Transpose,
                                     Speed, Play, Stop, Pen, zoom buttons
@@ -58,11 +58,12 @@ tab colour (with two rows shown, click the row you want at a note):
 
   none -> black -> red -> green -> blue -> none
 
-The strip includes a colour legend, and the tab under the mouse
-pointer is outlined in orange so you can see which one a click
-will change. The tabs sit in a pale strip with a small gap
-between neighbours, so a run of the same colour stays countable,
-and the tab you just changed flashes with a yellow halo.
+While the yellow strip is showing, it also holds a small colour
+legend - coloured squares with their names (black, red, green,
+blue), so you always know what each tab colour stands for. The tab
+your mouse is over gets an orange outline, so you can see exactly
+which one a click will change, and the tab you just clicked flashes
+yellow for a moment to confirm the change.
 
 Press Esc (or untick the menu item) when done. If you changed anything,
 RollNote asks whether to save. The tabs are kept in rollnot.txt in
@@ -101,10 +102,11 @@ CHOOSING NOTES
   Holding Ctrl while clicking adds to (or removes from) the selection.
 
   The two rows of squares on top switch whole voices. The top row is
-  sequences, the bottom row is channels. Sel. chooses the active row
-  (shown pale green); clicking a square in either row also makes that
-  row active. Click cycles on -> selected -> off -> on. Blank sequence
-  slots beyond the track count do nothing.
+  sequences, the bottom row is channels. The "Active row" box holds
+  the Sequence and Channel buttons: they choose the row you are
+  working on, shown pale green. Clicking a square in either row also
+  makes that row the working row. Click cycles on -> selected -> off
+  -> on. Blank sequence slots beyond the track count do nothing.
 
 
 EDITING NOTES

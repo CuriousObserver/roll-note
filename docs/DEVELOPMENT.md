@@ -73,11 +73,12 @@ Key behaviors worth keeping an eye on when extending:
   undo/reload forces a rebuild because each row holds a concrete object
   reference from the current Song.
 - **Sequence/channel matrix**: both rows are always visible (Seq above, Chan
-  below, 16 slots each; unused sequence slots are blank). The Sel. radios
-  choose the active row, highlighted pale green; clicking any square edits
-  that row and moves the selector. Cells show enabled/selected/disabled
-  aggregates for that track or channel; the three-state cycle and undo rules
-  match the original.
+  below, 16 slots each; unused sequence slots are blank). The "Active row"
+  box (the original's Sel.) holds the Sequence/Channel radios, which choose
+  the active row, highlighted pale green; clicking any square edits that row
+  and moves the selector. Cells show enabled/selected/disabled aggregates for
+  that track or channel; the three-state cycle and undo rules match the
+  original.
 - **Note marks**: coloured tabs above the keyboard, edited in a mode toggled
   by Tools → Note marks (histogram clicks cycle none/black/red/green/blue
   while the yellow banner is up). Tabs render in a pale tray, one pixel apart,

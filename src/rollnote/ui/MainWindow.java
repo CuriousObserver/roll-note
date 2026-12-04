@@ -180,7 +180,7 @@ public class MainWindow extends JFrame implements RollView.Listener {
 
     private static String marksBannerHtml(boolean twoRows) {
         String edit = twoRows
-                ? "click row A or row B at a note to change its tab colour."
+                ? "click row A or B at a note to recolour its tab."
                 : "click the histogram to change a tab colour.";
         return "<html><b>Note marks editing:</b> " + edit
                 + "&nbsp;&nbsp;Tabs: "
@@ -188,7 +188,7 @@ public class MainWindow extends JFrame implements RollView.Listener {
                 + "<font color='#FF2A2A'>&#9608;&#9608;</font> red&nbsp; "
                 + "<font color='#2AD42A'>&#9608;&#9608;</font> green&nbsp; "
                 + "<font color='#4A4AFF'>&#9608;&#9608;</font> blue."
-                + "&nbsp;&nbsp;Press Esc or untick the menu item to finish.</html>";
+                + "&nbsp;&nbsp;Esc or untick the menu item to finish.</html>";
     }
 
     /** yellow reminder strip shown while the note-marks editing mode is on */
@@ -205,7 +205,7 @@ public class MainWindow extends JFrame implements RollView.Listener {
         return marksBanner;
     }
 
-    /** sequence and channel rows side by side, with the original's Sel. selector */
+    /** sequence and channel rows side by side, with the original's Sel./active-row selector */
     private JPanel buildTopRow() {
         JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
         ButtonGroup selGroup = new ButtonGroup();
@@ -218,7 +218,7 @@ public class MainWindow extends JFrame implements RollView.Listener {
         p.add(matrix);
         JPanel sel = new JPanel();
         sel.setLayout(new BoxLayout(sel, BoxLayout.Y_AXIS));
-        sel.setBorder(BorderFactory.createTitledBorder("Sel."));
+        sel.setBorder(BorderFactory.createTitledBorder("Active row"));
         sel.add(radioSequence);
         sel.add(radioChannel);
         p.add(sel);
